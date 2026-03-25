@@ -1,5 +1,6 @@
 import { Page } from 'playwright-core';
 import { log } from '../utils';
+import { isGoogleMeetPlatform } from '../platforms/shared/googleMeetPlatform';
 import { createClient, RedisClientType } from 'redis';
 
 /**
@@ -98,7 +99,7 @@ export class MeetingChatService {
       // Clean up after 30s to avoid unbounded growth
       setTimeout(() => this.recentlySentTexts.delete(text), 30000);
 
-      if (this.platform === 'google_meet') {
+      if (isGoogleMeetPlatform(this.platform)) {
         return await this.sendGoogleMeetChat(text);
       } else if (this.platform === 'teams') {
         return await this.sendTeamsChat(text);
@@ -137,7 +138,7 @@ export class MeetingChatService {
       // May already be exposed
     }
 
-    if (this.platform === 'google_meet') {
+    if (isGoogleMeetPlatform(this.platform)) {
       await this.initGoogleMeetObserver();
     } else if (this.platform === 'teams') {
       await this.initTeamsObserver();

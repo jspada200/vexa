@@ -291,6 +291,16 @@ async def start_bot_container(
         ])
         logger.info("Added Zoom SDK credentials to bot environment")
 
+    if platform == "okta_google_workspace":
+        for key in (
+            "GOOGLE_WORKSPACE_USERNAME",
+            "GOOGLE_WORKSPACE_PASSWORD",
+            "GOOGLE_WORKSPACE_MFA_SECRET",
+        ):
+            val = os.getenv(key)
+            if val:
+                environment.append(f"{key}={val}")
+
     # Ensure absolute path for URL encoding here as well
     socket_path_relative = DOCKER_HOST.split('//', 1)[1]
     socket_path_abs = f"/{socket_path_relative}"

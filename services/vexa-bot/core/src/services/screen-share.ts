@@ -1,5 +1,6 @@
 import { Page } from 'playwright-core';
 import { log } from '../utils';
+import { isGoogleMeetPlatform } from '../platforms/shared/googleMeetPlatform';
 
 /**
  * ScreenShareService
@@ -35,7 +36,7 @@ export class ScreenShareService {
 
     try {
       let success = false;
-      if (this.platform === 'google_meet') {
+      if (isGoogleMeetPlatform(this.platform)) {
         success = await this.startGoogleMeetShare();
       } else if (this.platform === 'teams') {
         success = await this.startTeamsShare();
@@ -66,7 +67,7 @@ export class ScreenShareService {
 
     try {
       let success = false;
-      if (this.platform === 'google_meet') {
+      if (isGoogleMeetPlatform(this.platform)) {
         success = await this.stopGoogleMeetShare();
       } else if (this.platform === 'teams') {
         success = await this.stopTeamsShare();

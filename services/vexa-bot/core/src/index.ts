@@ -3,10 +3,12 @@ import { log } from "./utils";
 import { callStatusChangeCallback, mapExitReasonToStatus } from "./services/unified-callback";
 import { chromium } from "playwright-extra";
 import { handleGoogleMeet, leaveGoogleMeet } from "./platforms/googlemeet";
+import { handleOktaGoogleWorkspace } from "./platforms/oktagoogleworkspace";
 import { handleMicrosoftTeams, leaveMicrosoftTeams } from "./platforms/msteams";
 import { handleZoom, leaveZoom } from "./platforms/zoom";
 import { browserArgs, getBrowserArgs, userAgent } from "./constans";
 import { BotConfig } from "./types";
+import { mergeGoogleWorkspaceCredentialsFromEnv } from "./utils/googleWorkspaceCredentials";
 import { RecordingService } from "./services/recording";
 import { TTSPlaybackService } from "./services/tts-playback";
 import { MicrophoneService } from "./services/microphone";
@@ -23,7 +25,7 @@ let currentTask: string | null | undefined = 'transcribe'; // Default task
 let currentRedisUrl: string | null = null;
 let currentConnectionId: string | null = null;
 let botManagerCallbackUrl: string | null = null; // ADDED: To store callback URL
-let currentPlatform: "google_meet" | "zoom" | "teams" | undefined;
+let currentPlatform: "google_meet" | "okta_google_workspace" | "zoom" | "teams" | undefined;
 let page: Page | null = null; // Initialize page, will be set in runBot
 
 // --- ADDED: Flag to prevent multiple shutdowns ---
@@ -530,7 +532,7 @@ async function performGracefulLeave(
   } else if (page && !page.isClosed()) { // Browser-based platforms (Google Meet, Teams)
     try {
       log("[Graceful Leave] Attempting platform-specific leave...");
-      if (currentPlatform === "google_meet") {
+      if (currentPlatform === "google_meet" || currentPlatform === "okta_google_workspace") {
          platformLeaveSuccess = await leaveGoogleMeet(page);
       } else if (currentPlatform === "teams") {
          platformLeaveSuccess = await leaveMicrosoftTeams(page);
@@ -933,7 +935,8 @@ async function initVoiceAgentServices(
 
 export async function runBot(botConfig: BotConfig): Promise<void> {// Store botConfig globally for command validation
   (globalThis as any).botConfig = botConfig;
-  
+  mergeGoogleWorkspaceCredentialsFromEnv(botConfig);
+
   // --- UPDATED: Parse and store config values ---
   currentLanguage = botConfig.language;
   currentTask = botConfig.transcribeEnabled === false ? null : (botConfig.task || 'transcribe');
@@ -1204,6 +1207,8 @@ export async function runBot(botConfig: BotConfig): Promise<void> {// Store botC
   try {
     if (botConfig.platform === "google_meet") {
       await handleGoogleMeet(botConfig, page, performGracefulLeave);
+    } else if (botConfig.platform === "okta_google_workspace") {
+      await handleOktaGoogleWorkspace(botConfig, page, performGracefulLeave);
     } else if (botConfig.platform === "zoom") {
       await handleZoom(botConfig, page, performGracefulLeave);
     } else if (botConfig.platform === "teams") {

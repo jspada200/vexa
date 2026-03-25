@@ -163,6 +163,7 @@ export function mapExitReasonToStatus(
     switch (reason) {
       case "teams_error":
       case "google_meet_error":
+      case "okta_google_workspace_error":
       case "zoom_error":
         return { status: "failed", failureStage: "joining" };
       case "post_join_setup_error":

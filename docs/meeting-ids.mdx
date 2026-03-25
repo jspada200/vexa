@@ -3,7 +3,7 @@ title: "Meeting Links & IDs"
 ---
 Vexa uses **user-provided** meeting identifiers. You always pass:
 
-- `platform` (`google_meet` | `teams` | `zoom`)
+- `platform` (`google_meet` | `okta_google_workspace` | `teams` | `zoom`)
 - `native_meeting_id` (format depends on the platform)
 
 Microsoft Teams meetings also require:
@@ -27,6 +27,24 @@ Example request body:
   "native_meeting_id": "abc-defg-hij"
 }
 ```
+</Tab>
+
+<Tab title="Google Workspace (Okta)">
+Use the same meeting code as Google Meet. The difference is **platform** and **how the bot authenticates** (Okta SSO + env-provided credentials), not the ID format.
+
+- URL: `https://meet.google.com/abc-defg-hij`
+- `native_meeting_id`: `abc-defg-hij`
+
+Example request body:
+
+```json
+{
+  "platform": "okta_google_workspace",
+  "native_meeting_id": "abc-defg-hij"
+}
+```
+
+Setup: [Google Workspace (Okta SSO)](platforms/google-workspace-okta).
 </Tab>
 
 <Tab title="Microsoft Teams">

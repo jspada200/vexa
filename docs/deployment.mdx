@@ -142,6 +142,10 @@ What to expect:
 2. Admit the bot when prompted
 3. Start speaking to see real-time transcripts
 
+## Google Workspace (Okta SSO)
+
+Standard **`google_meet`** bots assume the Meet page loads without an extra IdP login. If users sign in through **Okta** (or similar) first, use platform **`okta_google_workspace`** and supply credentials via environment variables or Kubernetes Secrets—never in the public API body. Full matrix (Docker Compose, Kubernetes, Vexa Lite, manual bot): [Google Workspace (Okta SSO)](platforms/google-workspace-okta). Orchestrator selection is controlled by **`ORCHESTRATOR`** on bot-manager (`docker` default, `kubernetes`, `process`, `nomad`); see [`services/bot-manager/app/orchestrators/`](https://github.com/Vexa-ai/vexa/tree/main/services/bot-manager/app/orchestrators).
+
 ## Tested Environments
 
 - **CPU:** Mac Pro (Docker Desktop)

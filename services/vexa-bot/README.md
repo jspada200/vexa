@@ -35,6 +35,7 @@ Status callbacks are sent via HTTP POST to the bot-manager at each lifecycle sta
 | Platform | Approach | Browser | Audio Capture | Speaker Detection |
 |----------|----------|---------|---------------|-------------------|
 | **Google Meet** | Browser automation | Chrome + Stealth Plugin | DOM `<audio>`/`<video>` elements via Web Audio API | MutationObserver on CSS class changes |
+| **Google Workspace (Okta)** | Same as Meet after SSO | Chrome + Stealth Plugin | Same as Google Meet | Same as Google Meet |
 | **MS Teams** | Browser automation | MS Edge (required) | RTCPeerConnection hook intercepts WebRTC audio tracks | Voice-level outline element + CSS class detection |
 | **Zoom** | Native SDK | None | SDK raw audio callback (fallback: PulseAudio capture) | SDK `onActiveSpeakerChange` callback |
 
@@ -138,7 +139,7 @@ The bot is configured via a `BOT_CONFIG` JSON string passed as an environment va
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `platform` | `"google_meet"` \| `"zoom"` \| `"teams"` | Yes | Target platform |
+| `platform` | `"google_meet"` \| `"okta_google_workspace"` \| `"zoom"` \| `"teams"` | Yes | Target platform |
 | `meetingUrl` | `string \| null` | Yes | Full meeting URL |
 | `botName` | `string` | Yes | Display name for the bot in the meeting |
 | `token` | `string` | Yes | HS256 JWT for authentication |
@@ -154,6 +155,7 @@ The bot is configured via a `BOT_CONFIG` JSON string passed as an environment va
 | `container_name` | `string` | No | Docker container name |
 | `reconnectionIntervalMs` | `number` | No | WebSocket reconnection interval |
 | `botManagerCallbackUrl` | `string` | No | URL for lifecycle status callbacks |
+| `credentials` | `{ googleUsername?, googlePassword?, mfaSecret? }` | No | **Dev only** for `okta_google_workspace`; production should use env vars (see below) |
 
 ### Environment Variables
 
@@ -164,6 +166,11 @@ The bot is configured via a `BOT_CONFIG` JSON string passed as an environment va
 | `WL_MAX_CLIENTS` | Max WhisperLive client connections |
 | `ZOOM_CLIENT_ID` | Zoom SDK client ID (Zoom platform only) |
 | `ZOOM_CLIENT_SECRET` | Zoom SDK client secret (Zoom platform only) |
+| `GOOGLE_WORKSPACE_USERNAME` | Google/Okta username (`okta_google_workspace` only) |
+| `GOOGLE_WORKSPACE_PASSWORD` | Account password (`okta_google_workspace` only) |
+| `GOOGLE_WORKSPACE_MFA_SECRET` | Optional Base32 TOTP secret for Okta MFA |
+
+For deployment modes (Docker Compose vs Kubernetes vs Vexa Lite) and where to store these secrets, see the repo docs: [`docs/platforms/google-workspace-okta.md`](../../docs/platforms/google-workspace-okta.md) (and [`docs/platforms/google-workspace-okta.mdx`](../../docs/platforms/google-workspace-okta.mdx) on the docs site).
 
 ## Running with Docker (Production)
 

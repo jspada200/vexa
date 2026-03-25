@@ -2,6 +2,8 @@
 
 This page covers the Google Meet specifics: how to extract IDs, what to expect during admission, and common failure modes.
 
+If your organization uses **Okta SSO** before Google Meet, see [Google Workspace (Okta SSO)](./google-workspace-okta.md).
+
 ## Native meeting ID
 
 Use the meeting code from the URL:

@@ -1,0 +1,103 @@
+---
+title: "Google Workspace (Okta SSO)"
+description: "Join Google Meet when your organization signs in through Okta"
+---
+
+Use platform **`okta_google_workspace`** when the bot must authenticate to Google through **Okta** (or similar IdP flow: Google sign-in → redirect to Okta → username/password and optional TOTP) before opening the Meet link. The in-meeting behavior matches standard Google Meet bots (same admission, transcription, and interactive-bot paths as `google_meet`).
+
+For meetings that do **not** require this SSO step, keep using **`google_meet`**. See [Google Meet](./google-meet).
+
+<Note>
+  Do **not** put passwords or TOTP secrets in API request bodies or in `BOT_CONFIG` in production. Supply them only via environment variables or Kubernetes Secrets as described below.
+</Note>
+
+## Native meeting ID
+
+Same as [Google Meet](./google-meet):
+
+- URL: `https://meet.google.com/abc-defg-hij`
+- `native_meeting_id`: `abc-defg-hij`
+
+Workspace nickname links are supported the same way. Details: [Meeting links & IDs](../meeting-ids).
+
+## API example
+
+```bash
+curl -X POST "$API_BASE/bots" \
+  -H "Content-Type: application/json" \
+  -H "X-API-Key: $API_KEY" \
+  -d '{
+    "platform": "okta_google_workspace",
+    "native_meeting_id": "abc-defg-hij",
+    "recording_enabled": true,
+    "transcribe_enabled": true,
+    "transcription_tier": "realtime"
+  }'
+```
+
+Credentials are **not** sent in this JSON. The bot reads them from the environment at startup (see below).
+
+## Credentials the bot expects
+
+| Variable | Required | Description |
+|----------|----------|-------------|
+| `GOOGLE_WORKSPACE_USERNAME` | Yes | Google / Okta username (often the corporate email) |
+| `GOOGLE_WORKSPACE_PASSWORD` | Yes | Account password |
+| `GOOGLE_WORKSPACE_MFA_SECRET` | No | Base32 TOTP secret for Okta MFA when your policy requires it |
+
+At startup, the bot merges these into `botConfig.credentials` in memory (`services/vexa-bot/core/src/utils/googleWorkspaceCredentials.ts`). Optional `credentials` inside `BOT_CONFIG` is validated for local testing only—avoid using it outside trusted dev machines.
+
+## Where to store secrets (by how you run Vexa)
+
+### 1. Docker Compose (default bot orchestrator: Docker)
+
+The stack in the repo root [`docker-compose.yml`](https://github.com/Vexa-ai/vexa/blob/main/docker-compose.yml) runs **bot-manager** with access to the Docker socket; it starts one **bot container per meeting**. Default orchestrator is **Docker** (`ORCHESTRATOR` unset or `docker`); see [`services/bot-manager/app/orchestrators/__init__.py`](https://github.com/Vexa-ai/vexa/blob/main/services/bot-manager/app/orchestrators/__init__.py).
+
+- **Store secrets on the bot-manager service** (or in an env file referenced by Compose), **not** in the image or git:
+  - `GOOGLE_WORKSPACE_USERNAME`
+  - `GOOGLE_WORKSPACE_PASSWORD`
+  - `GOOGLE_WORKSPACE_MFA_SECRET` (if needed)
+
+Bot-manager forwards these into the **ephemeral bot container** environment when launching bots for `okta_google_workspace` (see orchestrator code under `services/bot-manager/app/orchestrator_utils.py`).
+
+**Docs:** [Deployment guide](../deployment) (Compose quick start), root [README](https://github.com/Vexa-ai/vexa/blob/main/README.md) (Quickstart / self-hosting overview).
+
+### 2. Kubernetes (`ORCHESTRATOR=kubernetes`)
+
+- Set **`BOT_GOOGLE_WORKSPACE_SECRET_NAME`** on **bot-manager** to the name of a **Secret** in the **same namespace as bot pods**.
+- The Secret’s keys should match the variable names above (`GOOGLE_WORKSPACE_USERNAME`, `GOOGLE_WORKSPACE_PASSWORD`, optional `GOOGLE_WORKSPACE_MFA_SECRET`).
+- Bot-manager mounts the Secret into the **bot pod** via `envFrom` so values never appear inside the `BOT_CONFIG` JSON.
+
+Implementation reference: [`services/bot-manager/app/orchestrators/kubernetes.py`](https://github.com/Vexa-ai/vexa/blob/main/services/bot-manager/app/orchestrators/kubernetes.py).
+
+### 3. Vexa Lite / process orchestrator (`ORCHESTRATOR=process`)
+
+[Vexa Lite](../vexa-lite-deployment) runs bot-manager with the **process** orchestrator: bots are child processes on the same host as bot-manager.
+
+- Set `GOOGLE_WORKSPACE_*` on the **Lite container** (or the host, if you run bot-manager manually). The child process inherits the same environment; bot-manager does not need a separate Docker env injection step.
+
+**Docs:** [Vexa Lite Deployment](../vexa-lite-deployment), [`docker/lite/README.md`](https://github.com/Vexa-ai/vexa/blob/main/docker/lite/README.md) (architecture, `ORCHESTRATOR=process`), platform-specific one-click guides in [**vexa-lite-deploy**](https://github.com/Vexa-ai/vexa-lite-deploy).
+
+### 4. Manual bot container ([`services/vexa-bot`](https://github.com/Vexa-ai/vexa/tree/main/services/vexa-bot))
+
+When running the bot image directly (debugging or custom orchestration):
+
+- Prefer **`-e GOOGLE_WORKSPACE_USERNAME=... -e GOOGLE_WORKSPACE_PASSWORD=...`** (and optional MFA) alongside `BOT_CONFIG`.
+- See [**services/vexa-bot/README.md**](https://github.com/Vexa-ai/vexa/blob/main/services/vexa-bot/README.md) for `BOT_CONFIG` shape, Docker run examples, and the Makefile dev loop.
+
+### 5. Nomad (`ORCHESTRATOR=nomad`)
+
+The Nomad path does not automatically inject Google Workspace credentials. If you use Nomad, extend your job template to pass the same env vars (or a Secret) into the bot task definition.
+
+## Okta / UI caveats
+
+- Selectors target a typical Google → Okta → optional TOTP flow. Custom Okta branding, extra security questions, or nonstandard steps may require code changes in [`services/vexa-bot/core/src/platforms/shared/okta.ts`](https://github.com/Vexa-ai/vexa/blob/main/services/vexa-bot/core/src/platforms/shared/okta.ts).
+- Use a dedicated **service account** or bot user subject to your org’s acceptable-use and MFA policies.
+
+## Related documentation
+
+- [Google Meet](./google-meet) — admission, troubleshooting, `google_meet` API
+- [Meeting links & IDs](../meeting-ids)
+- [Security](../security)
+- Root [README](https://github.com/Vexa-ai/vexa/blob/main/README.md) — deployment modes at a glance
+- [Vexa bot README](https://github.com/Vexa-ai/vexa/blob/main/services/vexa-bot/README.md) — `BOT_CONFIG` and environment variables

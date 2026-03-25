@@ -189,6 +189,22 @@ async def start_bot_container(
 
     bot_config = {k: v for k, v in bot_config.items() if v is not None}
 
+    # Optional: inject GOOGLE_WORKSPACE_* from a K8s Secret (not stored in BOT_CONFIG JSON)
+    env_from_list: List[client.V1EnvFromSource] = []
+    if platform == "okta_google_workspace":
+        secret_name = os.getenv("BOT_GOOGLE_WORKSPACE_SECRET_NAME", "").strip()
+        if secret_name:
+            env_from_list.append(
+                client.V1EnvFromSource(
+                    secret_ref=client.V1SecretEnvSource(name=secret_name, optional=True)
+                )
+            )
+            logger.info(
+                "Bot pod %s: loading GOOGLE_WORKSPACE_* credentials from Secret %s",
+                pod_name,
+                secret_name,
+            )
+
     # Build environment variables for the bot container
     env_vars = [
         client.V1EnvVar(name="BOT_CONFIG", value=json.dumps(bot_config)),
@@ -219,6 +235,7 @@ async def start_bot_container(
         image=BOT_IMAGE_NAME,
         image_pull_policy=IMAGE_PULL_POLICY,
         env=env_vars,
+        env_from=env_from_list or None,
         resources=client.V1ResourceRequirements(
             requests={"cpu": BOT_CPU_REQUEST, "memory": BOT_MEMORY_REQUEST},
             limits={"cpu": BOT_CPU_LIMIT, "memory": BOT_MEMORY_LIMIT},

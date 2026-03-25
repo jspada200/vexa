@@ -3,8 +3,16 @@ import { z } from 'zod';
 import { BotConfig } from "./types"; // Import the BotConfig type
 
 // Define a schema that matches your JSON configuration
+const credentialsSchema = z
+  .object({
+    googleUsername: z.string().optional(),
+    googlePassword: z.string().optional(),
+    mfaSecret: z.string().optional()
+  })
+  .optional();
+
 export const BotConfigSchema = z.object({
-  platform: z.enum(["google_meet", "zoom", "teams"]),
+  platform: z.enum(["google_meet", "okta_google_workspace", "zoom", "teams"]),
   meetingUrl: z.string().url().nullable(), // Allow null from BOT_CONFIG
   botName: z.string(),
   token: z.string(),
@@ -30,6 +38,7 @@ export const BotConfigSchema = z.object({
   // Voice agent / meeting interaction interface
   voiceAgentEnabled: z.boolean().optional(),
   defaultAvatarUrl: z.string().url().optional(),
+  credentials: credentialsSchema
 });
 
 
