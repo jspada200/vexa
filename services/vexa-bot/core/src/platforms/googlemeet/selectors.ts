@@ -16,7 +16,7 @@ export const googleInitialAdmissionIndicators: string[] = [
 ];
 
 export const googleWaitingRoomIndicators: string[] = [
-  // Modern waiting room text patterns (2024 Google Meet UI)
+  // Host-waiting-room copy shown after clicking Join / Ask to join
   'text="Asking to be let in..."',
   'text*="Asking to be let in"',
   'text="You\'ll join the call when someone lets you in"',
@@ -25,22 +25,13 @@ export const googleWaitingRoomIndicators: string[] = [
   'text="Waiting for the host to let you in"',
   'text="You\'re in the waiting room"',
   'text="Asking to be let in"',
-  
-  // Aria labels and waiting room indicators
+
+  // Aria labels specific to waiting room
   '[aria-label*="waiting room"]',
   '[aria-label*="Asking to be let in"]',
-  '[aria-label*="waiting for admission"]',
-  
-  // Progress/loading indicators in waiting room
-  '[role="progressbar"]',
-  '[aria-label*="loading"]',
-  '.loading-spinner',
-  
-  // Legacy patterns (keep for compatibility)
-  'text="Ask to join"',
-  'text="Join now"',
-  'text="Can\'t join the meeting"',
-  'text="Meeting not found"'
+  '[aria-label*="waiting for admission"]'
+  // NEVER add generic selectors like [role="progressbar"], [aria-label*="loading"], .loading-spinner
+  // — Google Meet uses those throughout the in-meeting UI, causing false-positive "still in waiting room".
 ];
 
 export const googleRejectionIndicators: string[] = [
@@ -252,10 +243,14 @@ export const googleRemovalIndicators: string[] = [
 
 // Google Meet UI interaction selectors
 export const googleJoinButtonSelectors: string[] = [
-  '//button[.//span[text()="Ask to join"]]',
-  'button:has-text("Ask to join")',
-  'button:has-text("Join now")',
-  'button:has-text("Join")'
+  // Prefer prefix / exact aria over :has-text (substring) — avoids wrong hits and clarifies intent.
+  // Prejoin primary is often aria-label "Join now without camera" (still starts with Join now).
+  'button[aria-label^="Ask to join"]',
+  'button[aria-label^="Join meeting"]',
+  'button[aria-label^="Join now"]',
+  '[role="button"][aria-label^="Ask to join"]',
+  '[role="button"][aria-label^="Join meeting"]',
+  '[role="button"][aria-label^="Join now"]'
 ];
 
 export const googleCameraButtonSelectors: string[] = [

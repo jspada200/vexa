@@ -1,4 +1,5 @@
 import { BotConfig } from "../types";
+import { normalizeGoogleWorkspaceMfaSecret } from "./totp";
 
 /**
  * Fills bot credentials from process env (set via K8s Secret / Docker) so secrets
@@ -14,7 +15,7 @@ export function mergeGoogleWorkspaceCredentialsFromEnv(botConfig: BotConfig): vo
       ...botConfig.credentials,
       googleUsername: u,
       googlePassword: p,
-      ...(m ? { mfaSecret: m } : {})
+      ...(m ? { mfaSecret: normalizeGoogleWorkspaceMfaSecret(m) } : {})
     };
   }
 }

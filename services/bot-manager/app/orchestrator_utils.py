@@ -301,6 +301,38 @@ async def start_bot_container(
             if val:
                 environment.append(f"{key}={val}")
 
+    # Persist bot failure screenshots on the Docker host (optional).
+    # Set BOT_DEBUG_SCREENSHOT_HOST_PATH to an absolute host path (e.g. .../vexa-1/debug-bot-screenshots).
+    # The Docker daemon resolves this path on the machine that runs the engine (Docker Desktop = your Mac).
+    debug_shot_host = os.getenv("BOT_DEBUG_SCREENSHOT_HOST_PATH", "").strip()
+    debug_shot_container = (
+        os.getenv("BOT_DEBUG_SCREENSHOT_CONTAINER_PATH", "/tmp/vexa-bot-debug").strip()
+        or "/tmp/vexa-bot-debug"
+    )
+    host_binds: list[str] = []
+    vexa_debug = os.getenv("VEXA_BOT_DEBUG", "").strip().lower()
+    debug_steps_enabled = vexa_debug in ("1", "true", "yes")
+
+    if debug_shot_host:
+        if not os.path.isabs(debug_shot_host):
+            logger.warning(
+                "BOT_DEBUG_SCREENSHOT_HOST_PATH must be an absolute path for Docker bind mounts; "
+                f"got {debug_shot_host!r}. Skipping screenshot bind."
+            )
+        else:
+            host_binds.append(f"{debug_shot_host}:{debug_shot_container}:rw")
+            environment.append(f"VEXA_BOT_DEBUG_DIR={debug_shot_container}")
+            debug_steps_enabled = True
+            logger.info(
+                f"Bot debug screenshots: bind host {debug_shot_host} -> container {debug_shot_container}"
+            )
+
+    # Structured debug blocks (debugStep) + screenshots: bot reads VEXA_BOT_DEBUG=1.
+    # Forward from bot-manager env, or enable when screenshot bind is configured above.
+    if debug_steps_enabled:
+        environment.append("VEXA_BOT_DEBUG=1")
+        logger.info("Bot container: VEXA_BOT_DEBUG=1 (structured URL/target/screenshot logs enabled)")
+
     # Ensure absolute path for URL encoding here as well
     socket_path_relative = DOCKER_HOST.split('//', 1)[1]
     socket_path_abs = f"/{socket_path_relative}"
@@ -314,7 +346,8 @@ async def start_bot_container(
         "Labels": {"vexa.user_id": str(user_id)}, # *** ADDED Label ***
         "HostConfig": {
             "NetworkMode": DOCKER_NETWORK,
-            "AutoRemove": True,
+            "AutoRemove": os.getenv("BOT_CONTAINER_AUTOREMOVE", "true") == "true",
+            **({"Binds": host_binds} if host_binds else {}),
         },
     }
 
@@ -323,7 +356,10 @@ async def start_bot_container(
 
     container_id = None # Initialize container_id
     try:
-        logger.info(f"Attempting to create bot container '{container_name}' ({BOT_IMAGE_NAME}) via socket ({socket_url_base})...")
+        logger.info(
+            f"Attempting to create bot container '{container_name}' ({BOT_IMAGE_NAME}) via socket ({socket_url_base})... "
+            f"BOT_CONTAINER_AUTOREMOVE={os.getenv('BOT_CONTAINER_AUTOREMOVE', 'true')}"
+        )
         response = session.post(create_url, json=create_payload)
         response.raise_for_status()
         container_info = response.json()
@@ -358,10 +394,8 @@ async def start_bot_container(
     except Exception as e:
         logger.error(f"Unexpected error starting container via socket: {e}", exc_info=True)
 
-    # Clean up created container if start failed or exception occurred before returning container_id
-    # This requires careful handling to avoid race conditions if another process is managing it.
-    # For now, relying on AutoRemove=True might be sufficient if start fails cleanly.
-    # If an exception happens between create and start success logging, container might linger.
+    # Clean up created container if start failed or exception occurred before returning container_id.
+    # If BOT_CONTAINER_AUTOREMOVE is not "true", failed creates may linger until removed manually or pruned.
 
     return None, None # Return None for both if error occurs
 
@@ -379,7 +413,6 @@ def stop_bot_container(container_id: str) -> bool:
     socket_url_base = f'http+unix://{socket_path_encoded}'
     
     stop_url = f'{socket_url_base}/containers/{container_id}/stop'
-    # Since AutoRemove=True, we don't need a separate remove call
 
     try:
         logger.info(f"Attempting to stop container {container_id} via socket ({stop_url})...") # Log stop URL

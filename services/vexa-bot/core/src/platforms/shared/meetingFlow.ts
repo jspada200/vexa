@@ -1,6 +1,7 @@
 import { Page } from "playwright";
 import { BotConfig } from "../../types";
 import { log, callStartupCallback } from "../../utils";
+import { logPageDiagnostics } from "../../utils/browserDebug";
 import { hasStopSignalReceived, triggerPostAdmissionCamera, triggerPostAdmissionChat } from "../../index";
 
 export type AdmissionDecision = {
@@ -61,13 +62,22 @@ export async function runMeetingFlow(
   try {
     await strategies.join(page, botConfig);
   } catch (error: any) {
+    let page_diagnostics = null;
+    if (page) {
+      try {
+        page_diagnostics = await logPageDiagnostics(page, "join_meeting_error");
+      } catch (diagErr: any) {
+        log(`[join_meeting_error] page diagnostics failed: ${diagErr?.message ?? diagErr}`);
+      }
+    }
     const errorDetails = {
       error_message: error?.message,
       error_stack: error?.stack,
       error_name: error?.name,
       context: "join_meeting_error",
       platform,
-      timestamp: new Date().toISOString()
+      timestamp: new Date().toISOString(),
+      page_diagnostics
     };
     await gracefulLeaveFunction(page, 1, "join_meeting_error", errorDetails);
     return;

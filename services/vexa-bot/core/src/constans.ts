@@ -11,14 +11,24 @@ const baseBrowserArgs = [
   "--disable-gpu",
   "--use-fake-ui-for-media-stream",
   "--use-file-for-fake-video-capture=/dev/null",
-  "--allow-running-insecure-content",
-  "--disable-web-security",
+  // Omit --disable-web-security and --allow-running-insecure-content so auth / Meet
+  // behave closer to stock Chrome (Same-Origin Policy, mixed content blocking).
   "--disable-features=VizDisplayCompositor",
   "--ignore-certificate-errors",
   "--ignore-ssl-errors",
   "--ignore-certificate-errors-spki-list",
   "--disable-site-isolation-trials"
 ];
+
+export type GetBrowserArgsOptions = {
+  /**
+   * Default true. Set false for Google Workspace + Okta SAML flows: incognito partitions
+   * storage and can prevent Google from committing account choice across accounts.google.com ↔ Meet
+   * redirects within a single run (reported as account-chooser loops). Still a fresh context each
+   * process — no cross-run profile reuse.
+   */
+  incognito?: boolean;
+};
 
 /**
  * Get browser launch arguments based on voice agent state.
@@ -30,8 +40,14 @@ const baseBrowserArgs = [
  *   Omit the fake-audio-capture flag so Chromium reads from PulseAudio default
  *   source (virtual_mic remap of tts_sink.monitor), allowing TTS audio into meeting.
  */
-export function getBrowserArgs(voiceAgentEnabled: boolean = false): string[] {
+export function getBrowserArgs(
+  voiceAgentEnabled: boolean = false,
+  opts?: GetBrowserArgsOptions
+): string[] {
   let args = [...baseBrowserArgs];
+  if (opts?.incognito === false) {
+    args = args.filter((a) => a !== "--incognito");
+  }
 
   if (voiceAgentEnabled) {
     // Audio: Omit --use-file-for-fake-audio-capture so Chromium reads from

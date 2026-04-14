@@ -1080,12 +1080,15 @@ export async function runBot(botConfig: BotConfig): Promise<void> {// Store botC
     stealthPlugin.enabledEvasions.delete("media.codecs");
     chromium.use(stealthPlugin);
 
+    const incognitoForPlatform = botConfig.platform !== "okta_google_workspace";
+    if (!incognitoForPlatform) {
+      log("[Bot] Launching without --incognito for okta_google_workspace (fresh context; improves Google SSO session binding).");
+    }
     browserInstance = await chromium.launch({
       headless: false,
-      args: getBrowserArgs(!!botConfig.voiceAgentEnabled),
+      args: getBrowserArgs(!!botConfig.voiceAgentEnabled, { incognito: incognitoForPlatform }),
     });
 
-    // Create a new page with permissions and viewport for non-Teams
     const context = await browserInstance.newContext({
       permissions: ["camera", "microphone"],
       userAgent: userAgent,

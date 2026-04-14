@@ -54,6 +54,14 @@ services:
     environment:
       - REDIS_URL=redis://redis:6379/0
       - BOT_IMAGE_NAME=${BOT_IMAGE_NAME:-vexa-bot:dev}
+      # Bot containers: literal "true" = AutoRemove (default). Anything else = keep after exit for logs.
+      - BOT_CONTAINER_AUTOREMOVE=${BOT_CONTAINER_AUTOREMOVE:-true}
+      # Ephemeral bots: bind host dir into bot so join_meeting_error screenshots survive exit (absolute host path).
+      # Example Mac: BOT_DEBUG_SCREENSHOT_HOST_PATH=/Users/you/dev/vexa-1/debug-bot-screenshots
+      - BOT_DEBUG_SCREENSHOT_HOST_PATH=${BOT_DEBUG_SCREENSHOT_HOST_PATH:-}
+      - BOT_DEBUG_SCREENSHOT_CONTAINER_PATH=${BOT_DEBUG_SCREENSHOT_CONTAINER_PATH:-/tmp/vexa-bot-debug}
+      # Forward to bot containers: structured debug blocks (URL / target / screenshot path). Set 0 to disable.
+      - VEXA_BOT_DEBUG=${VEXA_BOT_DEBUG:-1}
       - TTS_SERVICE_URL=http://tts-service:8002
       - DOCKER_NETWORK=${COMPOSE_PROJECT_NAME:-vexa}_vexa_default
       - LOG_LEVEL=DEBUG
@@ -69,6 +77,10 @@ services:
       - ADMIN_TOKEN=${ADMIN_API_TOKEN}
       - ZOOM_CLIENT_ID=${ZOOM_CLIENT_ID}
       - ZOOM_CLIENT_SECRET=${ZOOM_CLIENT_SECRET}
+      # Google Workspace + Okta SSO bots (passed into bot containers for okta_google_workspace)
+      - GOOGLE_WORKSPACE_USERNAME=${GOOGLE_WORKSPACE_USERNAME:-}
+      - GOOGLE_WORKSPACE_PASSWORD=${GOOGLE_WORKSPACE_PASSWORD:-}
+      - GOOGLE_WORKSPACE_MFA_SECRET=${GOOGLE_WORKSPACE_MFA_SECRET:-}
       # Storage (recordings)
       - STORAGE_BACKEND=${STORAGE_BACKEND:-minio}
       - MINIO_ENDPOINT=${MINIO_ENDPOINT:-minio:9000}
@@ -229,7 +241,12 @@ services:
       - vexa_default
     restart: unless-stopped
 
+  # Optional UI — not required for API, bots, or transcripts. Enable with:
+  #   docker compose ... --profile dashboard up -d
+  # Override clone location: DASHBOARD_PATH=/path/to/Vexa-Dashboard in .env
   dashboard:
+    profiles:
+      - dashboard
     build:
       context: ${DASHBOARD_PATH:-../Vexa-Dashboard}
     ports:

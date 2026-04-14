@@ -1,4 +1,4 @@
-.PHONY: all setup submodules env force-env setup-transcription-service-env build-bot-image build build-transcription-service up up-transcription-service down down-transcription-service ps logs test test-api test-setup migrate makemigrations init-db stamp-db migrate-or-init migration-status
+.PHONY: all setup submodules env force-env setup-transcription-service-env build-bot-image build build-transcription-service up up-transcription-service down down-transcription-service ps logs test test-okta test-api test-setup test-venv migrate makemigrations init-db stamp-db migrate-or-init migration-status
 
 # Default target: Sets up everything and starts the services
 all: setup-env build up migrate-or-init test
@@ -288,6 +288,12 @@ logs:
 	fi; \
 	docker compose $$COMPOSE_FILES logs -f
 
+# Virtualenv + deps for testing/run_vexa_interaction.sh WebSocket client (httpx, websockets)
+test-venv:
+	@python3 -m venv .venv
+	@.venv/bin/pip install -q -r testing/requirements-ws-client.txt
+	@echo "✓ .venv ready for make test"
+
 # Run the interaction test script
 test: check_docker
 	@if [ -f .env ]; then \
@@ -311,6 +317,17 @@ test: check_docker
 		./testing/run_vexa_interaction.sh "$(MEETING_ID)"; \
 	else \
 		./testing/run_vexa_interaction.sh; \
+	fi
+
+# Same as make test but requests platform okta_google_workspace (Google→Okta SSO before Meet).
+# Prereqs: stack up (make up), GOOGLE_WORKSPACE_* in .env, bot-manager restarted once after adding them,
+# make test-venv (or pip install httpx websockets). Optional: GOOGLE_WORKSPACE_MFA_SECRET for TOTP.
+test-okta: check_docker
+	@chmod +x testing/run_vexa_interaction.sh
+	@if [ -n "$(MEETING_ID)" ]; then \
+		PLATFORM=okta_google_workspace ./testing/run_vexa_interaction.sh "$(MEETING_ID)"; \
+	else \
+		PLATFORM=okta_google_workspace ./testing/run_vexa_interaction.sh; \
 	fi
 
 # Quick API connectivity test

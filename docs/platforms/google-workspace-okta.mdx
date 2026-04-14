@@ -47,6 +47,48 @@ Credentials are **not** sent in this JSON. The bot reads them from the environme
 
 At startup, the bot merges these into `botConfig.credentials` in memory (`services/vexa-bot/core/src/utils/googleWorkspaceCredentials.ts`). Optional `credentials` inside `BOT_CONFIG` is validated for local testing only—avoid using it outside trusted dev machines.
 
+## Local end-to-end test (`make test-okta`)
+
+Use this on a dev machine with Docker Compose and a **real** Workspace + Okta + Meet you are allowed to automate.
+
+1. **Bring the stack up** (from repo root): `make up` (or `make all` if you still need images/DB). Ensure `vexa-bot:dev` builds: `make build-bot-image` if needed.
+
+2. **Add credentials to `.env`** (same file Compose reads for substitution). Uncomment or add (see `env-example.remote`):
+
+   - `GOOGLE_WORKSPACE_USERNAME` — corporate email / Okta username  
+   - `GOOGLE_WORKSPACE_PASSWORD`  
+   - `GOOGLE_WORKSPACE_MFA_SECRET` — only if Okta enforces TOTP (Base32 secret, not the 6-digit code)
+
+3. **Restart bot-manager** so it picks up new variables (first time only, or whenever you change them):
+
+   ```bash
+   docker compose -f docker-compose.yml -f docker-compose.local-db.yml restart bot-manager
+   ```
+
+   (`docker-compose.local-db.yml` is included when `REMOTE_DB` is not `true`, same as `make up`.)
+
+4. **WebSocket test client deps** (once): `make test-venv` — or `pip3 install httpx websockets`.
+
+5. **Run the flow** — non-interactive:
+
+   ```bash
+   make test-okta MEETING_ID=abc-defg-hij
+   ```
+
+   Or interactive (prompts for Meet code):
+
+   ```bash
+   make test-okta
+   ```
+
+   This creates a test user + API key, calls `POST /bots` with `platform: okta_google_workspace`, then starts the realtime transcript WebSocket client (same as `make test`).
+
+6. **In the meeting**: join the Meet as host, **admit the bot** when it asks, speak to confirm transcription.
+
+7. **Logs**: `docker compose ... logs -f` for the ephemeral `vexa-bot-…` container, or bot-manager logs if the bot never starts.
+
+If SSO or MFA differs from the default selectors, adjust `services/vexa-bot/core/src/platforms/shared/okta.ts`.
+
 ## Where to store secrets (by how you run Vexa)
 
 ### 1. Docker Compose (default bot orchestrator: Docker)

@@ -101,7 +101,8 @@ echo_info "Effective ADMIN_API_URL: $ADMIN_API_URL"
 USER_EMAIL="testuser$(date +%s)@example.com"
 USER_NAME="Test User $(date +%s)"
 BOT_NAME="VexaFirstTestBot"
-PLATFORM="google_meet"
+# Override for Workspace/Okta: PLATFORM=okta_google_workspace make test-okta / make test-okta MEETING_ID=...
+PLATFORM="${PLATFORM:-google_meet}"
 
 # --- Function to stop the bot --- 
 MEETING_ID_TO_STOP=""
@@ -213,15 +214,15 @@ else
     echo_info "API Token likely created. Parsed Key: $USER_API_KEY (Install jq for better parsing)"
 fi
 
-# --- 3. Request Google Meet ID ---
+# --- 3. Request meeting native ID (Meet code for google_meet / okta_google_workspace) ---
 if [[ -n "$1" ]]; then
     # If meeting ID provided as command line argument
     GOOGLE_MEET_ID="$1"
-    echo_info "Using provided Google Meet ID: $GOOGLE_MEET_ID"
+    echo_info "Using provided meeting native ID: $GOOGLE_MEET_ID (platform: $PLATFORM)"
 else
     # Interactive input
     while true; do
-        read -p "Enter the Google Meet ID (e.g., abc-defg-hij): " GOOGLE_MEET_ID
+        read -p "Enter the Meet native_meeting_id (e.g., abc-defg-hij): " GOOGLE_MEET_ID
         # Basic validation for meet ID format (3 letters - 4 letters - 3 letters)
         if [[ "$GOOGLE_MEET_ID" =~ ^[a-zA-Z]{3}-[a-zA-Z]{4}-[a-zA-Z]{3}$ ]]; then
             break
@@ -241,7 +242,7 @@ else
 fi
 
 # --- 4. Send Bot to Meeting ---
-echo_info "Requesting bot '$BOT_NAME' for Google Meet ID: $GOOGLE_MEET_ID"
+echo_info "Requesting bot '$BOT_NAME' (platform=$PLATFORM, native_meeting_id=$GOOGLE_MEET_ID)"
 REQUEST_BOT_PAYLOAD=$(cat <<-END
 {
   "platform": "$PLATFORM",
@@ -309,21 +310,26 @@ WS_URL="${BASE_URL/http/ws}/ws"
 echo_info "Using WebSocket URL: $WS_URL"
 echo_info "Running real-time transcription client..."
 
-# Run the Python real-time transcription client in background
-# Use the virtual environment's Python to ensure websockets is available
+# Run the Python real-time transcription client in background.
+# Prefer repo .venv if present; otherwise system python3 (needs httpx + websockets).
+PYTHON_BIN=""
 if [ -f ".venv/bin/python" ]; then
-    echo_info "Using virtual environment Python..."
-    .venv/bin/python "$SCRIPT_PATH" \
-        --api-base "$BASE_URL" \
-        --ws-url "$WS_URL" \
-        --api-key "$USER_API_KEY" \
-        --platform "$PLATFORM" \
-        --native-id "$GOOGLE_MEET_ID" &
+    PYTHON_BIN=".venv/bin/python"
+    echo_info "Using virtual environment Python (.venv)..."
+elif command -v python3 &> /dev/null; then
+    PYTHON_BIN="python3"
+    echo_warn "No .venv found; using python3. If imports fail: make test-venv"
 else
-    echo_error "Virtual environment not found at .venv/bin/python"
-    echo_error "Please run 'make setup-env' first to create the virtual environment"
+    echo_error "python3 not found"
     exit 1
 fi
+
+"$PYTHON_BIN" "$SCRIPT_PATH" \
+    --api-base "$BASE_URL" \
+    --ws-url "$WS_URL" \
+    --api-key "$USER_API_KEY" \
+    --platform "$PLATFORM" \
+    --native-id "$GOOGLE_MEET_ID" &
 
 # Store the PID for cleanup
 TRANSCRIPTION_PID=$!

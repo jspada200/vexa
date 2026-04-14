@@ -131,6 +131,9 @@ hub/
 
 *.mp3
 
+# Bot debug screenshots (optional bind mount from ephemeral containers)
+debug-bot-screenshots/
+
 # Service directories that should not be tracked
 services/vexa-bot-zoom-sdk/
 
@@ -147,3 +150,6 @@ test_data/
 *.txt
 !**/requirements.txt
 manifest.csv
+
+# MACOS specific files
+.DS_Store

@@ -5,7 +5,17 @@ WHISPER_MODEL_SIZE=medium
 DEVICE_TYPE=remote
 WL_MAX_CLIENTS=10
 BOT_IMAGE_NAME=vexa-bot:dev
+# Bot containers: only exact "true" enables AutoRemove (default). Use e.g. false to keep exited containers.
+# BOT_CONTAINER_AUTOREMOVE=false
+# Persist bot failure screenshots on the host (absolute path; Docker Desktop = your Mac path).
+# mkdir debug-bot-screenshots in the repo, then:
+# BOT_DEBUG_SCREENSHOT_HOST_PATH=/absolute/path/to/vexa-1/debug-bot-screenshots
+# Structured bot logs (URL / target / screenshot per step). docker-compose defaults VEXA_BOT_DEBUG=1 for bot-manager.
+# Set VEXA_BOT_DEBUG=0 to disable. Bot-manager forwards this into each ephemeral bot container.
+# VEXA_BOT_DEBUG=1
 # Remote Transcriber API Configuration
+# Enable DOM debugging by setting VEXA_BOT_DEBUG_DOM=1
+# VEXA_BOT_DEBUG_DOM=1
 REMOTE_TRANSCRIBER_URL=https://transcription-service.dev.vexa.ai/v1/audio/transcriptions
 REMOTE_TRANSCRIBER_API_KEY=your_api_key_here
 REMOTE_TRANSCRIBER_MODEL=whisper-v3-turbo
@@ -14,6 +24,11 @@ REMOTE_TRANSCRIBER_VAD_MODEL=silero
 # Voice Agent / TTS Configuration (Optional)
 # Required only if using the voice agent feature (voice_agent_enabled: true)
 OPENAI_API_KEY=
+
+# Google Workspace + Okta (platform okta_google_workspace only; forwarded to bot containers via bot-manager)
+# GOOGLE_WORKSPACE_USERNAME=user@company.com
+# GOOGLE_WORKSPACE_PASSWORD=
+# GOOGLE_WORKSPACE_MFA_SECRET=
 
 # Exposed Host Ports
 API_GATEWAY_HOST_PORT=8056

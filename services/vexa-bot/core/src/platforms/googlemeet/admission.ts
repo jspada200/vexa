@@ -1,11 +1,14 @@
 import { Page } from "playwright";
 import { log, callAwaitingAdmissionCallback } from "../../utils";
+import { logPageDiagnostics, debugStep } from "../../utils/browserDebug";
 import { BotConfig } from "../../types";
 import {
   googleInitialAdmissionIndicators,
   googleWaitingRoomIndicators,
   googleRejectionIndicators
 } from "./selectors";
+import { tryClickGoogleMeetPrejoinJoin, meetUrlForBotSession } from "./join";
+import { handleAccountChooserAndReturn, isOnMeet } from "./accountChooser";
 
 // Function to check if bot has been rejected from the meeting
 export async function checkForGoogleRejection(page: Page): Promise<boolean> {
@@ -68,12 +71,12 @@ export async function checkForGoogleAdmissionSilent(page: Page): Promise<boolean
   return await checkForGoogleAdmissionIndicators(page);
 }
 
-// Helper function to check for waiting room indicators
 export async function checkForWaitingRoomIndicators(page: Page): Promise<boolean> {
   for (const waitingIndicator of googleWaitingRoomIndicators) {
     try {
-      const element = await page.locator(waitingIndicator).first();
+      const element = page.locator(waitingIndicator).first();
       if (await element.isVisible()) {
+        log(`[WaitingRoom] matched selector: ${waitingIndicator}`);
         return true;
       }
     } catch {
@@ -91,10 +94,7 @@ export async function waitForGoogleMeetingAdmission(
 ): Promise<boolean> {
   try {
     log("Waiting for Google Meet meeting admission...");
-    
-    // Take screenshot at start of admission check
-    await page.screenshot({ path: '/app/storage/screenshots/bot-checkpoint-1-admission-start.png', fullPage: true });
-    log("📸 Screenshot taken: Start of admission check");
+    await debugStep(page, { action: "Admission: start check", target: "meeting controls (mute, leave, etc.)" });
     
     // FIRST: Check if bot is already admitted (no waiting room needed)
     log("Checking if bot is already admitted to the Google Meet meeting...");
@@ -107,10 +107,7 @@ export async function waitForGoogleMeetingAdmission(
     
     if (initialAdmissionFound && !initialLobbyStillVisible) {
       log(`Found Google Meet admission indicator: visible meeting controls - Bot is already admitted to the meeting!`);
-      
-      // Take screenshot when already admitted
-      await page.screenshot({ path: '/app/storage/screenshots/bot-checkpoint-2-admitted.png', fullPage: true });
-      log("📸 Screenshot taken: Bot confirmed already admitted to meeting");
+      await debugStep(page, { action: "Admission: already admitted", target: "meeting controls confirmed" });
       
       // CRITICAL FIX: When bot is immediately admitted, skip awaiting_admission callback
       // The bot should go directly from "joining" -> "active", not "joining" -> "awaiting_admission" -> "active"
@@ -123,6 +120,8 @@ export async function waitForGoogleMeetingAdmission(
     }
     
     log("Bot not yet admitted - checking for Google Meet waiting room indicators...");
+
+    await tryClickGoogleMeetPrejoinJoin(page);
     
     // Check for waiting room indicators using visibility checks
     let stillInWaitingRoom = false;
@@ -131,10 +130,7 @@ export async function waitForGoogleMeetingAdmission(
     
     if (waitingRoomVisible) {
       log(`Found Google Meet waiting room indicator - Bot is still in waiting room`);
-      
-      // Take screenshot when waiting room indicator found
-      await page.screenshot({ path: '/app/storage/screenshots/bot-checkpoint-4-waiting-room.png', fullPage: true });
-      log("📸 Screenshot taken: Bot confirmed in waiting room");
+      await debugStep(page, { action: "Admission: in waiting room", target: "waiting room indicator" });
       
       // CRITICAL: Wait a moment to ensure "joining" callback is processed before sending "awaiting_admission"
       // This prevents race condition where awaiting_admission arrives before joining is processed
@@ -160,6 +156,8 @@ export async function waitForGoogleMeetingAdmission(
       const startTime = Date.now();
       
       while (Date.now() - startTime < timeout) {
+        await tryClickGoogleMeetPrejoinJoin(page);
+
         // CRITICAL: Check for meeting ended/user left while waiting
         const { checkForGoogleRemoval } = await import("./removal");
         const isRemoved = await checkForGoogleRemoval(page);
@@ -208,7 +206,50 @@ export async function waitForGoogleMeetingAdmission(
       log(`No waiting room detected. Polling for admission for up to ${timeout}ms...`);
       const checkInterval = 2000;
       const startTime = Date.now();
+      let diagDumped = false;
       while (Date.now() - startTime < timeout) {
+        await tryClickGoogleMeetPrejoinJoin(page);
+
+        // If page navigated away from Meet (e.g. account chooser), select account and redirect back
+        try {
+          if (!isOnMeet(page.url()) && botConfig.meetingUrl) {
+            log(`[Admission:polling] Page not on Meet (${page.url()}); handling redirect...`);
+            const meetUrl = meetUrlForBotSession(botConfig, botConfig.meetingUrl);
+            await handleAccountChooserAndReturn(page, meetUrl, {
+              workspaceEmail: botConfig.credentials?.googleUsername
+            });
+          }
+        } catch {}
+
+        // One-time diagnostics after ~10s so we can see the page state
+        if (!diagDumped && Date.now() - startTime > 10000) {
+          diagDumped = true;
+          log("[Admission:polling] Dumping page diagnostics (first poll diagnostic)...");
+          try {
+            await logPageDiagnostics(page, "admission_poll_diag");
+            const allButtons = await page.evaluate(() => {
+              const out: string[] = [];
+              document.querySelectorAll("button, [role='button'], [role='toolbar']").forEach((n) => {
+                const el = n as HTMLElement;
+                const st = window.getComputedStyle(el);
+                if (st.display === "none" || st.visibility === "hidden") return;
+                const r = el.getBoundingClientRect();
+                if (r.width < 2 || r.height < 2) return;
+                const text = (el.innerText || "").replace(/\s+/g, " ").trim().slice(0, 60);
+                const aria = (el.getAttribute("aria-label") || "").slice(0, 60);
+                const role = el.getAttribute("role") || el.tagName;
+                out.push(`[${role}] text="${text}" aria="${aria}" ${Math.round(r.width)}x${Math.round(r.height)}`);
+              });
+              return out;
+            });
+            for (const b of allButtons) {
+              log(`[Admission:polling:button] ${b}`);
+            }
+          } catch (e) {
+            log(`[Admission:polling] diagnostics failed: ${e instanceof Error ? e.message : String(e)}`);
+          }
+        }
+
         // CRITICAL: Check for meeting ended/user left while polling
         const { checkForGoogleRemoval } = await import("./removal");
         const isRemoved = await checkForGoogleRemoval(page);
@@ -229,6 +270,7 @@ export async function waitForGoogleMeetingAdmission(
         const lobbyVisible = await checkForWaitingRoomIndicators(page);
         if (admissionFound && !lobbyVisible) {
           log("✅ Bot admitted during polling window (meeting controls visible)");
+          await debugStep(page, { action: "Admission: admitted during polling", target: "meeting controls visible" });
           return true;
         }
 
@@ -257,6 +299,8 @@ export async function waitForGoogleMeetingAdmission(
         const checkInterval = 2000;
         const startTime2 = Date.now();
         while (Date.now() - startTime2 < timeout) {
+          await tryClickGoogleMeetPrejoinJoin(page);
+
           const stillWaiting = await checkForWaitingRoomIndicators(page);
           if (!stillWaiting) {
             const isRejected2 = await checkForGoogleRejection(page);
@@ -274,8 +318,7 @@ export async function waitForGoogleMeetingAdmission(
     const finalAdmissionFound = await checkForGoogleAdmissionIndicators(page);
     const finalLobbyVisible = await checkForWaitingRoomIndicators(page);
     if (finalAdmissionFound && !finalLobbyVisible) {
-      await page.screenshot({ path: '/app/storage/screenshots/bot-checkpoint-2-admitted.png', fullPage: true });
-      log("📸 Screenshot taken: Bot confirmed admitted to meeting");
+      await debugStep(page, { action: "Admission: admitted (final check)", target: "meeting controls confirmed" });
       log("Successfully admitted to the Google Meet meeting");
       return true;
     }
@@ -287,8 +330,7 @@ export async function waitForGoogleMeetingAdmission(
       throw new Error("Bot admission was rejected by meeting admin");
     }
 
-    await page.screenshot({ path: '/app/storage/screenshots/bot-checkpoint-3-no-indicators.png', fullPage: true });
-    log("📸 Screenshot taken: No meeting indicators found after timeout");
+    await debugStep(page, { action: "Admission: FAILED — timed out", target: "no meeting indicators found" });
     throw new Error("Bot failed to join the Google Meet meeting - no meeting indicators found within timeout");
     
   } catch (error: any) {
