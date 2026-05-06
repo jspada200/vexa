@@ -20,6 +20,30 @@ const baseBrowserArgs = [
   "--disable-site-isolation-trials"
 ];
 
+/**
+ * Browser-side WhisperLive client opens WebSocket from an HTTPS meeting tab (e.g. meet.google.com).
+ * Chrome blocks ws:// targets as mixed content unless the page is weakened (--disable-web-security)
+ * or the WS origin is treated as secure. We keep strict web security for Google auth and only
+ * whitelist the internal WhisperLive HTTP origin derived from WHISPER_LIVE_URL.
+ */
+function whisperLiveMixedContentWorkaroundArgs(): string[] {
+  const raw = process.env.WHISPER_LIVE_URL?.trim();
+  if (!raw || !/^ws:\/\//i.test(raw)) {
+    return [];
+  }
+  try {
+    const httpUrl = raw.replace(/^ws/i, "http");
+    const u = new URL(httpUrl);
+    if (u.protocol !== "http:") {
+      return [];
+    }
+    const origin = u.origin;
+    return [`--unsafely-treat-insecure-origin-as-secure=${origin}`];
+  } catch {
+    return [];
+  }
+}
+
 export type GetBrowserArgsOptions = {
   /**
    * Default true. Set false for Google Workspace + Okta SAML flows: incognito partitions
@@ -66,6 +90,8 @@ export function getBrowserArgs(
     // Silence mic input when voice agent is not active
     args.push("--use-file-for-fake-audio-capture=/dev/null");
   }
+
+  args.push(...whisperLiveMixedContentWorkaroundArgs());
 
   return args;
 }

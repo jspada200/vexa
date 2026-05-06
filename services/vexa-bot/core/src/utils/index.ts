@@ -10,6 +10,7 @@ export {
   type AuthFrameDomDigest
 } from './browserDebug';
 export { WebSocketManager, type WebSocketConfig, type WebSocketEventHandlers } from './websocket';
+export { logWhisperLiveReachabilityFromEnv } from './whisperConnectivityCheck';
 export { 
   BrowserAudioService, 
   BrowserWhisperLiveService, 

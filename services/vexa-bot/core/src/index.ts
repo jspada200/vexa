@@ -9,6 +9,7 @@ import { handleZoom, leaveZoom } from "./platforms/zoom";
 import { browserArgs, getBrowserArgs, userAgent } from "./constans";
 import { BotConfig } from "./types";
 import { mergeGoogleWorkspaceCredentialsFromEnv } from "./utils/googleWorkspaceCredentials";
+import { logWhisperLiveReachabilityFromEnv } from "./utils/whisperConnectivityCheck";
 import { RecordingService } from "./services/recording";
 import { TTSPlaybackService } from "./services/tts-playback";
 import { MicrophoneService } from "./services/microphone";
@@ -961,6 +962,8 @@ export async function runBot(botConfig: BotConfig): Promise<void> {// Store botC
     process.exit(2);
     return;
   }
+
+  await logWhisperLiveReachabilityFromEnv();
 
   // --- ADDED: Redis Client Setup and Subscription ---
   if (currentRedisUrl && meetingId !== undefined && meetingId !== null) {
