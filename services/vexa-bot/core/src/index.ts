@@ -947,6 +947,16 @@ export async function runBot(botConfig: BotConfig): Promise<void> {// Store botC
   currentPlatform = botConfig.platform; // Set currentPlatform here
   currentBotConfig = botConfig; // Store full config for recording upload
 
+  if (currentPlatform === "okta_google_workspace") {
+    const wl = process.env.WHISPER_LIVE_URL?.trim() ?? "";
+    if (!/^wss:\/\//i.test(wl)) {
+      throw new Error(
+        "okta_google_workspace requires WHISPER_LIVE_URL=wss://... " +
+        "(run make up-tls; see docs/local-whisperlive-tls.md)"
+      );
+    }
+  }
+
   // Destructure other needed config values
   const { meetingUrl, platform, botName } = botConfig;
 
@@ -963,7 +973,7 @@ export async function runBot(botConfig: BotConfig): Promise<void> {// Store botC
     return;
   }
 
-  await logWhisperLiveReachabilityFromEnv();
+  const whisperReachabilityPromise = logWhisperLiveReachabilityFromEnv();
 
   // --- ADDED: Redis Client Setup and Subscription ---
   if (currentRedisUrl && meetingId !== undefined && meetingId !== null) {
@@ -1083,13 +1093,18 @@ export async function runBot(botConfig: BotConfig): Promise<void> {// Store botC
     stealthPlugin.enabledEvasions.delete("media.codecs");
     chromium.use(stealthPlugin);
 
-    const incognitoForPlatform = botConfig.platform !== "okta_google_workspace";
-    if (!incognitoForPlatform) {
+    const isOktaGoogleWorkspace = botConfig.platform === "okta_google_workspace";
+    const incognitoForPlatform = !isOktaGoogleWorkspace;
+    if (isOktaGoogleWorkspace) {
       log("[Bot] Launching without --incognito for okta_google_workspace (fresh context; improves Google SSO session binding).");
+      log("[Bot] Launching without certificate-ignore flags for okta_google_workspace (strict TLS + mounted mkcert CA).");
     }
     browserInstance = await chromium.launch({
       headless: false,
-      args: getBrowserArgs(!!botConfig.voiceAgentEnabled, { incognito: incognitoForPlatform }),
+      args: getBrowserArgs(!!botConfig.voiceAgentEnabled, {
+        incognito: incognitoForPlatform,
+        ignoreCertificateErrors: !isOktaGoogleWorkspace,
+      }),
     });
 
     const context = await browserInstance.newContext({
@@ -1208,6 +1223,8 @@ export async function runBot(botConfig: BotConfig): Promise<void> {// Store botC
       log(`[VoiceAgent] Initialization failed (non-fatal): ${err.message}`);
     }
   }
+
+  await whisperReachabilityPromise;
 
   // Call the appropriate platform handler
   try {

@@ -1,7 +1,18 @@
-.PHONY: all setup submodules env force-env setup-transcription-service-env build-bot-image build build-transcription-service up up-transcription-service down down-transcription-service ps logs test test-okta test-api test-setup test-venv migrate makemigrations init-db stamp-db migrate-or-init migration-status
+.PHONY: all all-tls help setup submodules env force-env setup-transcription-service-env build-bot-image build build-transcription-service up up-tls up-transcription-service down down-transcription-service ps logs test test-okta test-api test-setup test-venv migrate makemigrations init-db stamp-db migrate-or-init migration-status
 
 # Default target: Sets up everything and starts the services
 all: setup-env build up migrate-or-init test
+
+# Full setup with WhisperLive TLS sidecar (Okta / WSS local dev)
+all-tls: setup-env build up-tls migrate-or-init test
+
+help:
+	@echo "Vexa Makefile targets:"
+	@echo "  make up          Start stack (default ws:// WhisperLive, no Caddy)"
+	@echo "  make up-tls      Start stack with WhisperLive TLS sidecar (required for Okta)"
+	@echo "  make all         Setup env, build, up, migrate, test"
+	@echo "  make all-tls     Same as all but with make up-tls"
+	@echo "  make down        Stop services"
 
 # Target to set up only the environment without Docker
 setup-env: env submodules
@@ -259,6 +270,35 @@ up: check_docker
 			exit 1; \
 		fi; \
 		echo "✓ Local postgres container is running"; \
+	fi
+
+# Start services with optional WhisperLive TLS overlay (Okta / wss://)
+up-tls: check_docker
+	@if [ "$(TRANSCRIPTION)" != "remote" ]; then \
+		$(MAKE) up-transcription-service; \
+	fi
+	@REMOTE_DB=$$(grep -E '^[[:space:]]*REMOTE_DB=' .env 2>/dev/null | cut -d= -f2- | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$$//' | tr '[:upper:]' '[:lower:]' || echo "false"); \
+	COMPOSE_FILES="-f docker-compose.yml -f docker-compose.tls.yml"; \
+	if [ "$$REMOTE_DB" != "true" ]; then \
+		COMPOSE_FILES="$$COMPOSE_FILES -f docker-compose.local-db.yml"; \
+	fi; \
+	if ! docker network ls | grep -q "vexa-network"; then \
+		echo "Creating vexa-network..."; \
+		docker network create vexa-network || true; \
+	fi; \
+	docker compose $$COMPOSE_FILES --profile remote up -d; \
+	sleep 3; \
+	if [ "$$REMOTE_DB" = "true" ]; then \
+		if docker compose $$COMPOSE_FILES ps -q postgres 2>/dev/null | grep -q .; then \
+			echo "WARNING: postgres container is running but REMOTE_DB=true"; \
+			exit 1; \
+		fi; \
+	else \
+		if ! docker compose $$COMPOSE_FILES ps -q postgres 2>/dev/null | grep -q .; then \
+			echo "ERROR: postgres container failed to start. Check logs with: docker compose $$COMPOSE_FILES logs postgres"; \
+			exit 1; \
+		fi; \
+		echo "✓ Local postgres container is running (TLS overlay: whisperlive-tls)"; \
 	fi
 
 # Stop services

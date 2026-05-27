@@ -41,6 +41,22 @@ ctl.!default {
 }
 ALSA_EOF
 
+# Trust local dev CA when mounted (make up-tls + BOT_CA_CERT_HOST_PATH).
+# update-ca-certificates covers Node/openssl; Chromium uses NSS — import there too.
+if [ -f /usr/local/share/ca-certificates/vexa-dev-ca.crt ]; then
+  echo "[Entrypoint] Installing mounted dev CA certificate..."
+  update-ca-certificates 2>/dev/null || true
+  if command -v certutil >/dev/null 2>&1; then
+    mkdir -p /root/.pki/nssdb
+    certutil -d sql:/root/.pki/nssdb -N --empty-password 2>/dev/null || true
+    certutil -d sql:/root/.pki/nssdb -A -t "C,," -n vexa-dev-ca \
+      -i /usr/local/share/ca-certificates/vexa-dev-ca.crt 2>/dev/null || true
+    echo "[Entrypoint] Dev CA imported into Chromium NSS trust store."
+  else
+    echo "[Entrypoint] WARNING: certutil not found; Chromium may not trust wss:// dev certs."
+  fi
+fi
+
 # Ensure browser utils bundle exists (defensive in case of stale layer pulls)
 BROWSER_UTILS="/app/vexa-bot/core/dist/browser-utils.global.js"
 if [ ! -f "$BROWSER_UTILS" ]; then

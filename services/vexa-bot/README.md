@@ -162,7 +162,8 @@ The bot is configured via a `BOT_CONFIG` JSON string passed as an environment va
 | Variable | Description |
 |----------|-------------|
 | `BOT_CONFIG` | JSON string with the full bot configuration (see above) |
-| `WHISPER_LIVE_URL` | WebSocket URL of the WhisperLive server (e.g. `ws://whisperlive:9090/ws`) |
+| `WHISPER_LIVE_URL` | WhisperLive WebSocket URL. Default Compose: `ws://whisperlive:9090/ws` (`make up`). Okta local dev: `wss://whisperlive-tls/ws` (`make up-tls`) — see [Local WhisperLive TLS](../../docs/local-whisperlive-tls.md) |
+| `BOT_CA_CERT_HOST_PATH` | (Host / bot-manager only) Absolute path to mkcert `rootCA.pem`; mounted into bot containers when using `make up-tls` |
 | `WL_MAX_CLIENTS` | Max WhisperLive client connections |
 | `ZOOM_CLIENT_ID` | Zoom SDK client ID (Zoom platform only) |
 | `ZOOM_CLIENT_SECRET` | Zoom SDK client secret (Zoom platform only) |

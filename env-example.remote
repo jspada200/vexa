@@ -30,6 +30,10 @@ OPENAI_API_KEY=
 # GOOGLE_WORKSPACE_PASSWORD=
 # GOOGLE_WORKSPACE_MFA_SECRET=
 
+# --- Optional: WhisperLive TLS (Okta / WSS) — requires make up-tls ---
+# WHISPER_LIVE_URL=wss://whisperlive-tls/ws
+# BOT_CA_CERT_HOST_PATH=/path/to/mkcert/rootCA.pem
+
 # Exposed Host Ports
 API_GATEWAY_HOST_PORT=8056
 ADMIN_API_HOST_PORT=8057

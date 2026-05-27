@@ -1,6 +1,12 @@
 import { Locator, Page } from "playwright";
 import { log } from "../../utils";
 import { debugStep } from "../../utils/browserDebug";
+import {
+  GOOGLE_NAV_AFTER_CLICK_TIMEOUT_MS,
+  GOOGLE_NAV_AFTER_CLICK_WAIT,
+  GOOGLE_PAGE_GOTO_TIMEOUT_MS,
+  GOOGLE_PAGE_GOTO_WAIT
+} from "../../utils/googleNavigation";
 
 /**
  * Options for account chooser handling (Workspace / Okta SSO).
@@ -140,7 +146,7 @@ export async function selectAccountOnChooser(
   page: Page,
   preferredEmail?: string
 ): Promise<boolean> {
-  await page.waitForLoadState("networkidle").catch(() => {});
+  await page.waitForLoadState(GOOGLE_PAGE_GOTO_WAIT).catch(() => {});
 
   const emailTrim = preferredEmail?.trim();
   if (emailTrim) {
@@ -149,7 +155,7 @@ export async function selectAccountOnChooser(
     if (await byRow.first().isVisible().catch(() => false)) {
       await logChooserElement(byRow, `playwright_button_role_email:${emailTrim}`);
       await Promise.all([
-        page.waitForNavigation({ waitUntil: "networkidle", timeout: 15000 }).catch(() => {}),
+        page.waitForNavigation({ waitUntil: GOOGLE_NAV_AFTER_CLICK_WAIT, timeout: GOOGLE_NAV_AFTER_CLICK_TIMEOUT_MS }).catch(() => {}),
         byRow.first().click({ timeout: 5000 })
       ]);
       return true;
@@ -158,7 +164,7 @@ export async function selectAccountOnChooser(
     if (await byList.isVisible().catch(() => false)) {
       await logChooserElement(byList, `playwright_list_link_email:${emailTrim}`);
       await Promise.all([
-        page.waitForNavigation({ waitUntil: "networkidle", timeout: 15000 }).catch(() => {}),
+        page.waitForNavigation({ waitUntil: GOOGLE_NAV_AFTER_CLICK_WAIT, timeout: GOOGLE_NAV_AFTER_CLICK_TIMEOUT_MS }).catch(() => {}),
         byList.click({ timeout: 5000 })
       ]);
       return true;
@@ -201,7 +207,7 @@ export async function selectAccountOnChooser(
     if (await loc.isVisible().catch(() => false)) {
       await logChooserElement(loc, `playwright_attr:${sel}`);
       await Promise.all([
-        page.waitForNavigation({ waitUntil: "networkidle", timeout: 15000 }).catch(() => {}),
+        page.waitForNavigation({ waitUntil: GOOGLE_NAV_AFTER_CLICK_WAIT, timeout: GOOGLE_NAV_AFTER_CLICK_TIMEOUT_MS }).catch(() => {}),
         loc.click({ timeout: 5000 })
       ]);
       return true;
@@ -210,7 +216,9 @@ export async function selectAccountOnChooser(
 
   // Strategy 2: DOM evaluate — find the element with an email in its text
   log("[AccountChooser] Attribute selectors missed; trying DOM evaluate click on email element...");
-  const navPromise = page.waitForNavigation({ waitUntil: "networkidle", timeout: 15000 }).catch(() => {});
+  const navPromise = page
+    .waitForNavigation({ waitUntil: GOOGLE_NAV_AFTER_CLICK_WAIT, timeout: GOOGLE_NAV_AFTER_CLICK_TIMEOUT_MS })
+    .catch(() => {});
   const clicked = await clickAccountViaDomEval(page, emailTrim);
   if (clicked) {
     log("[AccountChooser] DOM evaluate click fired — waiting for navigation...");
@@ -227,7 +235,7 @@ export async function selectAccountOnChooser(
   if (await textLoc.isVisible().catch(() => false)) {
     await logChooserElement(textLoc, "playwright_first_li_with_email");
     await Promise.all([
-      page.waitForNavigation({ waitUntil: "networkidle", timeout: 15000 }).catch(() => {}),
+      page.waitForNavigation({ waitUntil: GOOGLE_NAV_AFTER_CLICK_WAIT, timeout: GOOGLE_NAV_AFTER_CLICK_TIMEOUT_MS }).catch(() => {}),
       textLoc.click({ timeout: 5000 })
     ]);
     return true;
@@ -267,13 +275,16 @@ export async function handleAccountChooserAndReturn(
       const enhanced = accountChooserUrlWithHints(currentUrl, meetingUrl, workspaceEmail);
       if (enhanced !== currentUrl) {
         log(`[AccountChooser] Re-loading chooser with continue + Email hints...`);
-        await page.goto(enhanced, { waitUntil: "networkidle", timeout: 15000 });
+        await page.goto(enhanced, {
+          waitUntil: GOOGLE_PAGE_GOTO_WAIT,
+          timeout: GOOGLE_NAV_AFTER_CLICK_TIMEOUT_MS
+        });
         if (isOnMeet(page.url())) return true;
       }
     } catch {}
 
     await selectAccountOnChooser(page, workspaceEmail);
-    await page.waitForTimeout(2000);
+    await page.waitForTimeout(1000);
     await debugStep(page, { action: "AccountChooser: after account click", target: "redirect to Meet" });
     if (isOnMeet(page.url())) {
       log("[AccountChooser] Redirected to Meet after account selection.");
@@ -283,7 +294,7 @@ export async function handleAccountChooserAndReturn(
 
   // Ended up on myaccount.google.com or elsewhere — navigate to Meet
   log(`[AccountChooser] After account selection, page is at ${page.url()}; going to Meet...`);
-  await page.goto(meetingUrl, { waitUntil: "networkidle", timeout: 30000 }).catch(() => {});
-  await page.waitForTimeout(3000);
+  await page.goto(meetingUrl, { waitUntil: GOOGLE_PAGE_GOTO_WAIT, timeout: 30000 }).catch(() => {});
+  await page.waitForTimeout(1000);
   return isOnMeet(page.url());
 }

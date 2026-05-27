@@ -1,6 +1,10 @@
 import { Page } from "playwright";
-import { log } from "../../utils";
+import { log, callJoiningCallback } from "../../utils";
 import { debugStep } from "../../utils/browserDebug";
+import {
+  GOOGLE_PAGE_GOTO_TIMEOUT_MS,
+  GOOGLE_PAGE_GOTO_WAIT
+} from "../../utils/googleNavigation";
 import { BotConfig } from "../../types";
 import { loginWithGoogleWorkspaceViaOkta, GoogleWorkspaceOktaCredentials } from "../shared/okta";
 import { joinGoogleMeetingFromMeetPage } from "../googlemeet/join";
@@ -42,6 +46,15 @@ export async function joinOktaGoogleWorkspaceMeeting(
   botConfig: BotConfig
 ): Promise<void> {
   const creds = getCredentials(botConfig);
+
+  try {
+    await callJoiningCallback(botConfig);
+    log("[okta_google_workspace] Joining callback sent (before SSO).");
+  } catch (callbackError: unknown) {
+    const msg = callbackError instanceof Error ? callbackError.message : String(callbackError);
+    log(`[okta_google_workspace] Warning: Failed to send early joining callback: ${msg}`);
+  }
+
   log("[okta_google_workspace] Signing in via Okta...");
   await loginWithGoogleWorkspaceViaOkta(page, creds);
 
@@ -53,17 +66,22 @@ export async function joinOktaGoogleWorkspaceMeeting(
     creds.googleUsername
   );
   log(`[okta_google_workspace] Pinning account (chooser + Email=) then opening Meet...`);
-  await page.goto(pinUrl, { waitUntil: "networkidle", timeout: 45000 });
+  await page.goto(pinUrl, { waitUntil: GOOGLE_PAGE_GOTO_WAIT, timeout: GOOGLE_PAGE_GOTO_TIMEOUT_MS });
   if (!isOnMeet(page.url())) {
     await handleAccountChooserAndReturn(page, meetUrl, { workspaceEmail: creds.googleUsername });
   }
   if (!isOnMeet(page.url())) {
     log(`[okta_google_workspace] Navigating to Meet: ${meetUrl}`);
-    await page.goto(meetUrl, { waitUntil: "networkidle", timeout: 45000 });
+    await page.goto(meetUrl, { waitUntil: GOOGLE_PAGE_GOTO_WAIT, timeout: GOOGLE_PAGE_GOTO_TIMEOUT_MS });
   }
   await debugStep(page, { action: "OktaGWS: navigated to Meet", target: "Join now / Ask to join button" });
 
   botConfig.meetingUrl = meetUrl;
 
-  await joinGoogleMeetingFromMeetPage(page, botName, botConfig);
+  // Joining callback already sent before SSO; skip duplicate in Meet prejoin.
+  await joinGoogleMeetingFromMeetPage(page, botName, botConfig, { skipJoiningCallback: true });
 }
+
+// SECURITY-REVIEW: Phase 2 — Playwright storageState session reuse would skip repeat SSO
+// but needs encrypted per-tenant storage, TTL, and isolation before enabling in production.
+

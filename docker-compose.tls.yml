@@ -1,0 +1,19 @@
+# Opt-in overlay: WhisperLive WSS via Caddy sidecar. Not used by default.
+# See docs/local-whisperlive-tls.md — start with: make up-tls
+services:
+  whisperlive-tls:
+    image: caddy:2-alpine
+    volumes:
+      - ./docker/certs:/certs:ro
+      - ./docker/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+    networks:
+      - vexa_default
+    depends_on:
+      whisperlive:
+        condition: service_started
+    restart: unless-stopped
+
+  bot-manager:
+    environment:
+      - WHISPER_LIVE_URL=wss://whisperlive-tls/ws
+      - BOT_CA_CERT_HOST_PATH=${BOT_CA_CERT_HOST_PATH:-}

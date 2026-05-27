@@ -1,14 +1,26 @@
 import { Locator, Page } from "playwright";
-import { log, randomDelay, callJoiningCallback } from "../../utils";
+import { log, callJoiningCallback } from "../../utils";
 import {
   logMeetJoinButtonCandidates,
   logResolvedMeetJoinTarget,
   writeMeetPrejoinDomDumpIfEnabled,
   debugStep
 } from "../../utils/browserDebug";
+import {
+  GOOGLE_PAGE_GOTO_TIMEOUT_MS,
+  GOOGLE_PAGE_GOTO_WAIT
+} from "../../utils/googleNavigation";
 import { BotConfig } from "../../types";
 import { googleNameInputSelectors, googleJoinButtonSelectors } from "./selectors";
 import { handleAccountChooserAndReturn, isOnMeet } from "./accountChooser";
+
+const MEET_PREJOIN_CONTROLS_TIMEOUT_MS = 45_000;
+const POST_JOIN_REDIRECT_MAX_ROUNDS = 3;
+
+function meetJoinCheckpointScreenshotsEnabled(): boolean {
+  const v = process.env.VEXA_BOT_DEBUG;
+  return v === "1" || (v || "").toLowerCase() === "true";
+}
 
 function ensureAuthUser(url: string): string {
   try {
@@ -302,39 +314,44 @@ async function waitForNameFieldOrJoinControl(
  * Continues Meet join after the page has already navigated to the meeting URL
  * (e.g. after SSO). Used by `google_meet` and `okta_google_workspace`.
  */
+export type JoinGoogleMeetingFromMeetPageOptions = {
+  /** Set when joining callback was already sent (e.g. okta_google_workspace before SSO). */
+  skipJoiningCallback?: boolean;
+};
+
 export async function joinGoogleMeetingFromMeetPage(
   page: Page,
   botName: string,
-  botConfig: BotConfig
+  botConfig: BotConfig,
+  options?: JoinGoogleMeetingFromMeetPageOptions
 ): Promise<void> {
   await page.bringToFront();
 
-  // Take screenshot after navigation
-  await page.screenshot({ path: "/app/storage/screenshots/bot-checkpoint-0-after-navigation.png", fullPage: true });
-  log("Screenshot taken: After navigation to meeting URL");
-
-  // --- Call joining callback to notify bot-manager that bot is joining ---
-  try {
-    await callJoiningCallback(botConfig);
-    log("Joining callback sent successfully");
-  } catch (callbackError: any) {
-    log(`Warning: Failed to send joining callback: ${callbackError.message}. Continuing with join process...`);
+  if (meetJoinCheckpointScreenshotsEnabled()) {
+    await page.screenshot({
+      path: "/app/storage/screenshots/bot-checkpoint-0-after-navigation.png",
+      fullPage: true
+    });
+    log("Screenshot taken: After navigation to meeting URL");
   }
 
-  // Add a longer, fixed wait after navigation for page elements to settle
-  log("Waiting for page elements to settle after navigation...");
-  await page.waitForTimeout(5000); // Wait 5 seconds
+  if (!options?.skipJoiningCallback) {
+    try {
+      await callJoiningCallback(botConfig);
+      log("Joining callback sent successfully");
+    } catch (callbackError: any) {
+      log(`Warning: Failed to send joining callback: ${callbackError.message}. Continuing with join process...`);
+    }
+  }
 
-  await page.waitForTimeout(randomDelay(1000));
-  log("Waiting for name field (guest) or Join control (signed-in prejoin)...");
-
-  const prejoinKind = await waitForNameFieldOrJoinControl(page, 120000);
+  log("Waiting for Meet prejoin controls (name field or Join)...");
+  const prejoinKind = await waitForNameFieldOrJoinControl(page, MEET_PREJOIN_CONTROLS_TIMEOUT_MS);
 
   if (prejoinKind === "with_name") {
     log("Name input visible (guest prejoin).");
     await debugStep(page, { action: "Meet: guest prejoin with name field", target: googleNameInputSelectors.join(" | ") });
 
-    await page.waitForTimeout(randomDelay(1000));
+    await page.waitForTimeout(300);
     const nameField = googleMeetNameLocator(page).first();
     await nameField.fill(botName);
   } else {
@@ -357,8 +374,11 @@ export async function joinGoogleMeetingFromMeetPage(
       log(`[Join] Pre-attempt ${attempt}: not on Meet (${page.url()}); chooser recovery...`);
       await handlePostJoinRedirects(page, meetingUrl, botConfig);
       if (!isOnMeet(page.url())) {
-        await page.goto(meetUrlForBotSession(botConfig, meetingUrl), { waitUntil: "networkidle", timeout: 30000 });
-        await page.waitForTimeout(2500);
+        await page.goto(meetUrlForBotSession(botConfig, meetingUrl), {
+          waitUntil: GOOGLE_PAGE_GOTO_WAIT,
+          timeout: GOOGLE_PAGE_GOTO_TIMEOUT_MS
+        });
+        await page.waitForTimeout(1000);
       }
       try {
         await waitForNameFieldOrJoinControl(page, 45000);
@@ -368,7 +388,7 @@ export async function joinGoogleMeetingFromMeetPage(
     }
 
     await clickMeetJoinPrimary(page, botName, `join_attempt_${attempt}`);
-    await page.waitForTimeout(3000);
+    await page.waitForTimeout(800);
 
     // Handle any Google account chooser / sign-in redirect
     await handlePostJoinRedirects(page, meetingUrl, botConfig);
@@ -391,8 +411,11 @@ export async function joinGoogleMeetingFromMeetPage(
     // If we're not on Meet at all, navigate back for the next attempt
     if (!isOnMeet(currentUrl)) {
       log(`[Join] Not on Meet after attempt ${attempt} (url=${currentUrl}); navigating back...`);
-      await page.goto(meetUrlForBotSession(botConfig, meetingUrl), { waitUntil: "networkidle", timeout: 30000 });
-      await page.waitForTimeout(3000);
+      await page.goto(meetUrlForBotSession(botConfig, meetingUrl), {
+        waitUntil: GOOGLE_PAGE_GOTO_WAIT,
+        timeout: GOOGLE_PAGE_GOTO_TIMEOUT_MS
+      });
+      await page.waitForTimeout(1000);
       // Wait for the prejoin screen again
       try {
         await waitForNameFieldOrJoinControl(page, 30000);
@@ -402,11 +425,13 @@ export async function joinGoogleMeetingFromMeetPage(
     }
   }
 
-  await page.screenshot({
-    path: "/app/storage/screenshots/bot-checkpoint-0-after-ask-to-join.png",
-    fullPage: true
-  });
-  log("Screenshot taken: After clicking Join / Ask to join");
+  if (meetJoinCheckpointScreenshotsEnabled()) {
+    await page.screenshot({
+      path: "/app/storage/screenshots/bot-checkpoint-0-after-ask-to-join.png",
+      fullPage: true
+    });
+    log("Screenshot taken: After clicking Join / Ask to join");
+  }
 }
 
 /**
@@ -421,9 +446,9 @@ async function handlePostJoinRedirects(
   const meetCanonical = meetUrlForBotSession(botConfig, meetingUrl);
   const workspaceEmail = botConfig.credentials?.googleUsername;
 
-  for (let round = 0; round < 5; round++) {
-    await page.waitForTimeout(2000);
-    await page.waitForLoadState("networkidle").catch(() => {});
+  for (let round = 0; round < POST_JOIN_REDIRECT_MAX_ROUNDS; round++) {
+    await page.waitForTimeout(800);
+    await page.waitForLoadState(GOOGLE_PAGE_GOTO_WAIT).catch(() => {});
 
     if (isOnMeet(page.url())) return;
 
@@ -433,10 +458,9 @@ async function handlePostJoinRedirects(
     });
     if (ok) return;
 
-    // Last resort: navigate directly
     log(`[PostJoin] Navigating directly to Meet...`);
-    await page.goto(meetCanonical, { waitUntil: "networkidle", timeout: 30000 });
-    await page.waitForTimeout(3000);
+    await page.goto(meetCanonical, { waitUntil: GOOGLE_PAGE_GOTO_WAIT, timeout: 30_000 });
+    await page.waitForTimeout(1000);
     if (isOnMeet(page.url())) return;
   }
 }
@@ -447,6 +471,6 @@ export async function joinGoogleMeeting(
   botName: string,
   botConfig: BotConfig
 ): Promise<void> {
-  await page.goto(meetingUrl, { waitUntil: "networkidle" });
+  await page.goto(meetingUrl, { waitUntil: GOOGLE_PAGE_GOTO_WAIT, timeout: GOOGLE_PAGE_GOTO_TIMEOUT_MS });
   await joinGoogleMeetingFromMeetPage(page, botName, botConfig);
 }

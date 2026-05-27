@@ -86,6 +86,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     xserver-xephyr \
     libssl3 \
     libxcb-xtest0 \
+    libnss3-tools \
+    ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 
 # Copy workspace package files (for runtime dependencies)

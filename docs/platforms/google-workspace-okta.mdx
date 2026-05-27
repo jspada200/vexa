@@ -47,11 +47,21 @@ Credentials are **not** sent in this JSON. The bot reads them from the environme
 
 At startup, the bot merges these into `botConfig.credentials` in memory (`services/vexa-bot/core/src/utils/googleWorkspaceCredentials.ts`). Optional `credentials` inside `BOT_CONFIG` is validated for local testing only—avoid using it outside trusted dev machines.
 
+## Local development
+
+Okta bots load **HTTPS** Google/Okta pages and require **`WHISPER_LIVE_URL=wss://...`**. Default **`make up`** uses internal `ws://` and is intended for `google_meet`, Teams, and Zoom—not Okta.
+
+1. Complete [Local WhisperLive TLS (WSS)](../local-whisperlive-tls): mkcert certs under `docker/certs/`, set **`BOT_CA_CERT_HOST_PATH`** in `.env` to your mkcert `rootCA.pem` (absolute path).
+2. Start the stack with **`make up-tls`** (includes the Caddy sidecar and `wss://whisperlive-tls/ws`).
+3. Rebuild the bot image after code changes: `make build-bot-image`.
+
+Starting **`okta_google_workspace`** on plain **`make up`** fails fast at bot startup with a message pointing at the TLS guide.
+
 ## Local end-to-end test (`make test-okta`)
 
 Use this on a dev machine with Docker Compose and a **real** Workspace + Okta + Meet you are allowed to automate.
 
-1. **Bring the stack up** (from repo root): `make up` (or `make all` if you still need images/DB). Ensure `vexa-bot:dev` builds: `make build-bot-image` if needed.
+1. **Bring the stack up** (from repo root): **`make up-tls`** (or `make all-tls` if you still need images/DB). See [Local WhisperLive TLS (WSS)](../local-whisperlive-tls). Ensure `vexa-bot:dev` builds: `make build-bot-image` if needed.
 
 2. **Add credentials to `.env`** (same file Compose reads for substitution). Uncomment or add (see `env-example.remote`):
 
@@ -62,10 +72,10 @@ Use this on a dev machine with Docker Compose and a **real** Workspace + Okta + 
 3. **Restart bot-manager** so it picks up new variables (first time only, or whenever you change them):
 
    ```bash
-   docker compose -f docker-compose.yml -f docker-compose.local-db.yml restart bot-manager
+   docker compose -f docker-compose.yml -f docker-compose.tls.yml -f docker-compose.local-db.yml restart bot-manager
    ```
 
-   (`docker-compose.local-db.yml` is included when `REMOTE_DB` is not `true`, same as `make up`.)
+   (`docker-compose.local-db.yml` is included when `REMOTE_DB` is not `true`, same as `make up-tls`.)
 
 4. **WebSocket test client deps** (once): `make test-venv` — or `pip3 install httpx websockets`.
 
@@ -143,3 +153,4 @@ The Nomad path does not automatically inject Google Workspace credentials. If yo
 - [Security](../security)
 - Root [README](https://github.com/Vexa-ai/vexa/blob/main/README.md) — deployment modes at a glance
 - [Vexa bot README](https://github.com/Vexa-ai/vexa/blob/main/services/vexa-bot/README.md) — `BOT_CONFIG` and environment variables
+- [Local WhisperLive TLS (WSS)](../local-whisperlive-tls) — `make up-tls`, mkcert, `BOT_CA_CERT_HOST_PATH`

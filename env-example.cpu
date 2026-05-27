@@ -32,3 +32,11 @@ LOCAL_STORAGE_FSYNC=true
 # Docker Compose source for /data/recordings.
 # Default uses named volume "recordings-data"; set to a host path for easier inspection, e.g. ./data/recordings
 # LOCAL_STORAGE_VOLUME_SOURCE=recordings-data
+
+# --- Optional: WhisperLive TLS (Okta / WSS) — requires make up-tls ---
+# WHISPER_LIVE_URL=wss://whisperlive-tls/ws
+# BOT_CA_CERT_HOST_PATH=/absolute/path/to/mkcert/rootCA.pem
+
+# --- Optional: WhisperLive TLS (Okta / WSS) — requires make up-tls ---
+# WHISPER_LIVE_URL=wss://whisperlive-tls/ws
+# BOT_CA_CERT_HOST_PATH=/path/to/mkcert/rootCA.pem

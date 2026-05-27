@@ -1,0 +1,5 @@
+# Opt-in WhisperLive TLS proxy. See docs/local-whisperlive-tls.md
+whisperlive-tls {
+	tls /certs/whisperlive.pem /certs/whisperlive-key.pem
+	reverse_proxy whisperlive:9090
+}

@@ -37,10 +37,18 @@ except ImportError:
     sys.exit(1)
 
 try:
+    import inspect
     import websockets
 except ImportError:
     print("Missing dependency: websockets. Install with: pip install websockets")
     sys.exit(1)
+
+
+def _websockets_connect_kwargs(headers: list[tuple[str, str]], ping_interval: float | None) -> dict:
+    """websockets 14+ uses additional_headers; older releases use extra_headers."""
+    params = inspect.signature(websockets.connect).parameters
+    header_kw = "additional_headers" if "additional_headers" in params else "extra_headers"
+    return {header_kw: headers, "ping_interval": ping_interval}
 
 
 class Colors:
@@ -288,7 +296,9 @@ async def run_websocket_validator(api_base: str, ws_url: str, api_key: str, plat
     print(f"{Colors.BOLD}🔌 Connecting to WebSocket...{Colors.END}")
     
     try:
-        async with websockets.connect(ws_url, additional_headers=headers, ping_interval=None) as ws:
+        async with websockets.connect(
+            ws_url, **_websockets_connect_kwargs(headers, ping_interval=None)
+        ) as ws:
             print(f"{Colors.GREEN}✓ WebSocket connected{Colors.END}")
             
             # Step 3: Subscribe to meeting for live transcript updates

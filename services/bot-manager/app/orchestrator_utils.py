@@ -327,6 +327,23 @@ async def start_bot_container(
                 f"Bot debug screenshots: bind host {debug_shot_host} -> container {debug_shot_container}"
             )
 
+    # Trust mkcert (or other dev CA) for wss:// WhisperLive when using make up-tls.
+    ca_cert_host = os.getenv("BOT_CA_CERT_HOST_PATH", "").strip()
+    if ca_cert_host:
+        if not os.path.isabs(ca_cert_host):
+            logger.warning(
+                "BOT_CA_CERT_HOST_PATH must be an absolute path for Docker bind mounts; "
+                f"got {ca_cert_host!r}. Skipping CA cert bind."
+            )
+        else:
+            host_binds.append(
+                f"{ca_cert_host}:/usr/local/share/ca-certificates/vexa-dev-ca.crt:ro"
+            )
+            logger.info(
+                f"Bot dev CA cert: bind host {ca_cert_host} -> "
+                "/usr/local/share/ca-certificates/vexa-dev-ca.crt"
+            )
+
     # Structured debug blocks (debugStep) + screenshots: bot reads VEXA_BOT_DEBUG=1.
     # Forward from bot-manager env, or enable when screenshot bind is configured above.
     if debug_steps_enabled:

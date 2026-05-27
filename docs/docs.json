@@ -41,6 +41,7 @@
             "pages": [
               "vexa-lite-deployment",
               "deployment",
+              "local-whisperlive-tls",
               "recording-storage"
             ]
           },

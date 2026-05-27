@@ -5,6 +5,16 @@ This page covers the most common production and self-hosted issues.
 
 ## Bot issues
 
+### Okta login fails / WebSocket blocked (local Compose)
+
+For platform **`okta_google_workspace`**, the bot must use **`WHISPER_LIVE_URL=wss://...`**. Default **`make up`** keeps plain **`ws://`**, which HTTPS Meet/Okta pages block as mixed content.
+
+What to do:
+
+1. Follow [Local WhisperLive TLS (WSS)](local-whisperlive-tls): mkcert certs, **`BOT_CA_CERT_HOST_PATH`**, then **`make up-tls`** (not `make up`).
+2. Confirm **`whisperlive-tls`** is running and bot logs show WhisperLive reachability on `whisperlive-tls`.
+3. If the bot exits immediately with a `wss://` requirement message, you started Okta on the default stack — switch to **`make up-tls`**.
+
 ### Bot joins then leaves quickly
 
 Common causes:

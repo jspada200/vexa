@@ -37,6 +37,16 @@ curl -X POST "$API_BASE/bots" \
 
 The bot merges these at startup from the process environment. Optional `credentials` in `BOT_CONFIG` exists for local testing only.
 
+## Local development
+
+Okta bots join **HTTPS** Meet/Okta pages and require **`WHISPER_LIVE_URL=wss://...`**. Default `make up` uses plain `ws://` and is for `google_meet` / Teams / Zoom only.
+
+1. Follow [Local WhisperLive TLS (WSS)](../local-whisperlive-tls.md): mkcert certs in `docker/certs/`, `BOT_CA_CERT_HOST_PATH` in `.env`.
+2. Start with **`make up-tls`** (not `make up`).
+3. Run **`make test-okta`** after `make build-bot-image` if you changed bot code.
+
+If you start Okta on `make up`, the bot exits immediately with an error pointing at the TLS doc.
+
 ## Where secrets go (how you run Vexa)
 
 ### Docker Compose (default: Docker socket orchestrator)
@@ -66,3 +76,4 @@ The bot merges these at startup from the process environment. Optional `credenti
 - [Google Meet](./google-meet.md)
 - [Security](../security.md)
 - [Vexa bot README](../../services/vexa-bot/README.md)
+- [Local WhisperLive TLS (WSS)](../local-whisperlive-tls.md)

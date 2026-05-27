@@ -1,0 +1,98 @@
+---
+title: "Local WhisperLive TLS (WSS)"
+description: "Opt-in mkcert + Caddy for okta_google_workspace local dev"
+---
+
+Use this guide when running **`okta_google_workspace`** bots locally with Docker Compose. Default `make up` keeps plain `ws://` WhisperLive and does **not** start Caddy.
+
+## When you need this
+
+- Platform **`okta_google_workspace`** only (Google Meet + Okta SSO).
+- Standard **`google_meet`**, Teams, and Zoom on local Compose do **not** need TLS.
+
+## Why
+
+- Meet and Okta run in **HTTPS** tabs; the browser blocks `ws://` WhisperLive as mixed content.
+- Chrome flags like `--ignore-certificate-errors` break Google/Okta login detection.
+- Fix: **`wss://`** to an internal Caddy sidecar plus a **trusted dev CA** (mkcert) in the bot container.
+
+## Architecture
+
+```text
+Bot browser (HTTPS Meet/Okta)
+    → wss://whisperlive-tls/ws
+        → Caddy (whisperlive-tls:443, TLS)
+            → whisperlive:9090 (unchanged service name)
+```
+
+## Prerequisites
+
+- [mkcert](https://github.com/FiloSottile/mkcert) and Docker Compose
+- Repo cloned; `make build-bot-image` when you change bot code
+
+## One-time setup
+
+<Steps>
+  <Step title="Install mkcert">
+    ```bash
+    brew install mkcert nss   # macOS
+    mkcert -install
+    ```
+  </Step>
+
+  <Step title="Generate WhisperLive certs">
+    ```bash
+    mkdir -p docker/certs
+    mkcert -cert-file docker/certs/whisperlive.pem \
+           -key-file docker/certs/whisperlive-key.pem whisperlive-tls
+    ```
+  </Step>
+
+  <Step title="Configure .env">
+    Add (do not commit):
+
+    ```bash
+    BOT_CA_CERT_HOST_PATH="$(mkcert -CAROOT)/rootCA.pem"
+    ```
+
+    Also set `GOOGLE_WORKSPACE_*` for Okta — see [Google Workspace (Okta SSO)](platforms/google-workspace-okta).
+  </Step>
+</Steps>
+
+## Start the stack
+
+```bash
+make up-tls          # not make up
+make build-bot-image # after bot image changes
+```
+
+This starts **`whisperlive-tls`** (Caddy) and sets `WHISPER_LIVE_URL=wss://whisperlive-tls/ws` on bot-manager.
+
+## Verify
+
+1. `docker compose ps` — `whisperlive-tls` is running.
+2. Bot logs: `[WhisperLiveReachability]` succeeds against `whisperlive-tls`.
+3. `make test-okta MEETING_ID=...` — Okta login completes, WebSocket connects, transcripts arrive.
+
+## Stop / revert to default
+
+```bash
+make down
+make up    # ws:// again; no Caddy
+```
+
+## Troubleshooting
+
+| Symptom | Likely cause | Fix |
+|--------|----------------|-----|
+| Bot exits: `requires WHISPER_LIVE_URL=wss://` | Used `make up` for Okta | `make up-tls` |
+| TLS / cert errors in bot | Missing or wrong `BOT_CA_CERT_HOST_PATH` | Absolute path to mkcert `rootCA.pem`; restart bot-manager |
+| `whisperlive-tls` not in `docker ps` | Forgot TLS overlay | `make up-tls` |
+| WebSocket fails, Caddy up | Certs missing or wrong hostname | Regenerate with `mkcert ... whisperlive-tls` |
+| Mixed content on `google_meet` | Accidentally on TLS path | Use `make up` for non-Okta platforms |
+
+## Related
+
+- [Google Workspace (Okta SSO)](platforms/google-workspace-okta)
+- [Deployment](deployment)
+- [Vexa bot README](https://github.com/Vexa-ai/vexa/blob/main/services/vexa-bot/README.md)

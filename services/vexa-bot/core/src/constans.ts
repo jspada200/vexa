@@ -1,6 +1,14 @@
 // User Agent for consistency - Updated to modern Chrome version for Google Meet compatibility
 export const userAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/129.0.0.0 Safari/537.36";
 
+// Relaxed TLS validation for local/dev and self-signed backends (default on).
+// Omitted for okta_google_workspace — use stock Chrome + mounted mkcert CA instead.
+const sslCertificateRelaxationArgs = [
+  "--ignore-certificate-errors",
+  "--ignore-ssl-errors",
+  "--ignore-certificate-errors-spki-list",
+];
+
 // Base browser launch arguments (shared across all modes)
 const baseBrowserArgs = [
   "--incognito",
@@ -14,35 +22,8 @@ const baseBrowserArgs = [
   // Omit --disable-web-security and --allow-running-insecure-content so auth / Meet
   // behave closer to stock Chrome (Same-Origin Policy, mixed content blocking).
   "--disable-features=VizDisplayCompositor",
-  "--ignore-certificate-errors",
-  "--ignore-ssl-errors",
-  "--ignore-certificate-errors-spki-list",
   "--disable-site-isolation-trials"
 ];
-
-/**
- * Browser-side WhisperLive client opens WebSocket from an HTTPS meeting tab (e.g. meet.google.com).
- * Chrome blocks ws:// targets as mixed content unless the page is weakened (--disable-web-security)
- * or the WS origin is treated as secure. We keep strict web security for Google auth and only
- * whitelist the internal WhisperLive HTTP origin derived from WHISPER_LIVE_URL.
- */
-function whisperLiveMixedContentWorkaroundArgs(): string[] {
-  const raw = process.env.WHISPER_LIVE_URL?.trim();
-  if (!raw || !/^ws:\/\//i.test(raw)) {
-    return [];
-  }
-  try {
-    const httpUrl = raw.replace(/^ws/i, "http");
-    const u = new URL(httpUrl);
-    if (u.protocol !== "http:") {
-      return [];
-    }
-    const origin = u.origin;
-    return [`--unsafely-treat-insecure-origin-as-secure=${origin}`];
-  } catch {
-    return [];
-  }
-}
 
 export type GetBrowserArgsOptions = {
   /**
@@ -52,6 +33,11 @@ export type GetBrowserArgsOptions = {
    * process — no cross-run profile reuse.
    */
   incognito?: boolean;
+  /**
+   * Default true. Set false for okta_google_workspace: rely on mounted mkcert CA and strict TLS
+   * instead of --ignore-certificate-errors / --ignore-ssl-errors.
+   */
+  ignoreCertificateErrors?: boolean;
 };
 
 /**
@@ -72,6 +58,9 @@ export function getBrowserArgs(
   if (opts?.incognito === false) {
     args = args.filter((a) => a !== "--incognito");
   }
+  if (opts?.ignoreCertificateErrors) {
+    args.push(...sslCertificateRelaxationArgs);
+  }
 
   if (voiceAgentEnabled) {
     // Audio: Omit --use-file-for-fake-audio-capture so Chromium reads from
@@ -90,8 +79,6 @@ export function getBrowserArgs(
     // Silence mic input when voice agent is not active
     args.push("--use-file-for-fake-audio-capture=/dev/null");
   }
-
-  args.push(...whisperLiveMixedContentWorkaroundArgs());
 
   return args;
 }

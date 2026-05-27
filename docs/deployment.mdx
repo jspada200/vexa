@@ -29,6 +29,8 @@ make all  # Default profile: remote transcription (GPU-free)
 
 If you change code later, just run `make all` again - it rebuilds what's needed and skips the rest.
 
+Default **`make up`** / **`make all`** use internal **`ws://whisperlive:9090/ws`** (no TLS sidecar). For local **`okta_google_workspace`** development you need **`wss://`** via **`make up-tls`** — see [Local WhisperLive TLS (WSS)](local-whisperlive-tls).
+
 > 💡 **Note**: This is the **development setup**. For production deployments, see [Vexa Lite Deployment Guide](vexa-lite-deployment).
 
 ### 2. If you're on a fresh GPU VM in the cloud
@@ -154,6 +156,7 @@ Standard **`google_meet`** bots assume the Meet page loads without an extra IdP 
 ## Management Commands
 
 ```bash
+make help      # up vs up-tls and other targets
 make ps        # Show container status
 make logs      # View logs
 make down      # Stop services

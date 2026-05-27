@@ -2,6 +2,10 @@ import { Frame, Locator, Page } from "playwright";
 import { log } from "../../utils";
 import { debugStep } from "../../utils/browserDebug";
 import {
+  GOOGLE_PAGE_GOTO_TIMEOUT_MS,
+  GOOGLE_PAGE_GOTO_WAIT
+} from "../../utils/googleNavigation";
+import {
   base32ToBuffer,
   generateTotpRfc6238,
   normalizeGoogleWorkspaceMfaSecret
@@ -21,6 +25,13 @@ const IDENTIFIER_SEL =
 const PASSWORD_SEL = 'input[type="password"]:not([disabled])';
 
 const MAX_IDENTIFIER_STEPS = 5;
+/** First step is Google email; later steps are usually Okta (shorter poll). */
+const IDENTIFIER_TIMEOUT_FIRST_MS = 30_000;
+const IDENTIFIER_TIMEOUT_OKTA_MS = 15_000;
+const PASSWORD_FIND_TIMEOUT_MS = 15_000;
+const MFA_PASSCODE_TIMEOUT_FIRST_MS = 20_000;
+const MFA_PASSCODE_TIMEOUT_RETRY_MS = 10_000;
+const FRAME_POLL_MS = 150;
 
 function sleep(ms: number): Promise<void> {
   return new Promise((r) => setTimeout(r, ms));
@@ -35,7 +46,6 @@ async function clickFirstSubmitInFrame(frame: Frame): Promise<void> {
  * Okta OTP / Verify: prefer an explicit "Verify" control in the same frame as the passcode field.
  */
 async function clickOktaVerifyOrSubmitInFrame(frame: Frame): Promise<void> {
-  // Accessible name is often "Verify" (Okta SIW); allow surrounding whitespace
   const byRoleVerify = frame.getByRole("button", { name: /^\s*verify\s*$/i });
   if (await byRoleVerify.isVisible().catch(() => false)) {
     await byRoleVerify.click();
@@ -90,7 +100,7 @@ async function findVisibleInAnyFrame(
         return { frame, locator: loc };
       }
     }
-    await sleep(250);
+    await sleep(FRAME_POLL_MS);
   }
   throw new Error(
     `Timeout (${timeoutMs}ms) waiting for visible ${selector} in any frame; url=${page.url()}`
@@ -116,7 +126,7 @@ async function raceIdentifierOrPassword(
         return { kind: "password", frame, locator: pwdLoc };
       }
     }
-    await sleep(250);
+    await sleep(FRAME_POLL_MS);
   }
   throw new Error(
     `Timeout (${timeoutMs}ms) waiting for identifier or password in any frame; url=${page.url()}`
@@ -171,7 +181,7 @@ async function findVisibleMfaPasscodeInAnyFrame(
         return { frame, locator: loc };
       }
     }
-    await sleep(250);
+    await sleep(FRAME_POLL_MS);
   }
   throw new Error(
     `Timeout (${timeoutMs}ms) waiting for visible Okta MFA passcode input; url=${page.url()}`
@@ -180,49 +190,16 @@ async function findVisibleMfaPasscodeInAnyFrame(
 
 async function fillOktaTotpCode(passLoc: Locator, totpCode: string, page: Page): Promise<void> {
   await passLoc.scrollIntoViewIfNeeded().catch(() => {});
-  await passLoc.waitFor({ state: "visible", timeout: 20000 });
+  await passLoc.waitFor({ state: "visible", timeout: 10_000 });
 
   const tryLog = (step: string, err: unknown) => {
     const msg = err instanceof Error ? err.message : String(err);
     log(`[Okta MFA] ${step} failed: ${msg}`);
   };
 
-  // Strategy 1: normal click + fill (force)
+  // Strategy A: DOM assign + input events (fast path for Okta SIW)
   try {
-    log("[Okta MFA] Entry strategy 1: click + fill (force)");
-    await passLoc.click({ timeout: 15000 });
-    await passLoc.fill("", { force: true });
-    await passLoc.fill(totpCode, { force: true, timeout: 20000 });
-    return;
-  } catch (e) {
-    tryLog("strategy 1", e);
-  }
-
-  // Strategy 2: force click (overlay / interceptors)
-  try {
-    log("[Okta MFA] Entry strategy 2: force click + fill");
-    await passLoc.click({ timeout: 10000, force: true });
-    await passLoc.fill(totpCode, { force: true, timeout: 20000 });
-    return;
-  } catch (e) {
-    tryLog("strategy 2", e);
-  }
-
-  // Strategy 3: focus + keyboard (bypasses some hit-target issues)
-  try {
-    log("[Okta MFA] Entry strategy 3: focus + keyboard.type");
-    await passLoc.focus({ timeout: 10000 });
-    await page.keyboard.press("Control+a");
-    await page.keyboard.press("Backspace");
-    await page.keyboard.type(totpCode, { delay: 35 });
-    return;
-  } catch (e) {
-    tryLog("strategy 3", e);
-  }
-
-  // Strategy 4: DOM assign + input events (SIW sometimes needs synthetic events)
-  try {
-    log("[Okta MFA] Entry strategy 4: evaluate value + input/change events");
+    log("[Okta MFA] Entry strategy A: evaluate value + input/change events");
     await passLoc.evaluate((el: unknown, code: string) => {
       const input = el as HTMLInputElement;
       input.focus();
@@ -232,17 +209,50 @@ async function fillOktaTotpCode(passLoc: Locator, totpCode: string, page: Page):
     }, totpCode);
     return;
   } catch (e) {
-    tryLog("strategy 4", e);
+    tryLog("strategy A", e);
   }
 
-  // Strategy 5: pressSequentially after force click
+  // Strategy B: normal click + fill (force)
   try {
-    log("[Okta MFA] Entry strategy 5: force click + pressSequentially");
-    await passLoc.click({ force: true, timeout: 5000 });
-    await passLoc.pressSequentially(totpCode, { delay: 40, timeout: 25000 });
+    log("[Okta MFA] Entry strategy B: click + fill (force)");
+    await passLoc.click({ timeout: 8_000 });
+    await passLoc.fill("", { force: true });
+    await passLoc.fill(totpCode, { force: true, timeout: 8_000 });
     return;
   } catch (e) {
-    tryLog("strategy 5", e);
+    tryLog("strategy B", e);
+  }
+
+  // Strategy C: force click (overlay / interceptors)
+  try {
+    log("[Okta MFA] Entry strategy C: force click + fill");
+    await passLoc.click({ timeout: 5_000, force: true });
+    await passLoc.fill(totpCode, { force: true, timeout: 8_000 });
+    return;
+  } catch (e) {
+    tryLog("strategy C", e);
+  }
+
+  // Strategy D: focus + keyboard (bypasses some hit-target issues)
+  try {
+    log("[Okta MFA] Entry strategy D: focus + keyboard.type");
+    await passLoc.focus({ timeout: 5_000 });
+    await page.keyboard.press("Control+a");
+    await page.keyboard.press("Backspace");
+    await page.keyboard.type(totpCode, { delay: 20 });
+    return;
+  } catch (e) {
+    tryLog("strategy D", e);
+  }
+
+  // Strategy E: pressSequentially after force click
+  try {
+    log("[Okta MFA] Entry strategy E: force click + pressSequentially");
+    await passLoc.click({ force: true, timeout: 4_000 });
+    await passLoc.pressSequentially(totpCode, { delay: 25, timeout: 12_000 });
+    return;
+  } catch (e) {
+    tryLog("strategy E", e);
   }
 
   throw new Error(
@@ -258,7 +268,7 @@ async function handleOktaTotpChallenge(page: Page, mfaSecret: string): Promise<v
     try {
       const found = await findVisibleMfaPasscodeInAnyFrame(
         page,
-        round === 0 ? 30000 : 12000
+        round === 0 ? MFA_PASSCODE_TIMEOUT_FIRST_MS : MFA_PASSCODE_TIMEOUT_RETRY_MS
       );
       passFrame = found.frame;
       passLoc = found.locator;
@@ -301,12 +311,12 @@ async function handleOktaTotpChallenge(page: Page, mfaSecret: string): Promise<v
     }
 
     try {
-      await page.waitForNavigation({ waitUntil: "load", timeout: 25000 });
+      await page.waitForNavigation({ waitUntil: GOOGLE_PAGE_GOTO_WAIT, timeout: 20_000 });
     } catch {
       log("[Okta MFA] Navigation after verify finished or timed out.");
     }
-    await page.waitForLoadState("load").catch(() => {});
-    await sleep(500);
+    await page.waitForLoadState(GOOGLE_PAGE_GOTO_WAIT).catch(() => {});
+    await sleep(300);
   }
 
   await debugStep(page, { action: "Okta MFA: handling finished" });
@@ -323,22 +333,24 @@ export async function loginWithGoogleWorkspaceViaOkta(
 ): Promise<void> {
   log("[Okta] Navigating to Google login...");
   await page.goto("https://accounts.google.com/signin", {
-    waitUntil: "networkidle"
+    waitUntil: GOOGLE_PAGE_GOTO_WAIT,
+    timeout: GOOGLE_PAGE_GOTO_TIMEOUT_MS
   });
+  await page.waitForSelector('input[type="email"]', { state: "visible", timeout: 20_000 }).catch(() => {});
   await debugStep(page, { action: "Okta: Google sign-in page loaded", target: 'input[type="email"]' });
 
   await page.fill('input[type="email"]', creds.googleUsername);
   await page.click("#identifierNext");
   await debugStep(page, { action: "Okta: submitted Google email", target: "identifier or password field" });
 
-  // Google may show an extra identifier; Okta then often shows its own email/username before password.
-  // Repeat identifier submit until a password field appears (bounded).
   let pwdFrame: Frame | null = null;
   let pwdLoc: Locator | null = null;
 
   for (let step = 0; step < MAX_IDENTIFIER_STEPS; step++) {
+    const stepTimeout =
+      step === 0 ? IDENTIFIER_TIMEOUT_FIRST_MS : IDENTIFIER_TIMEOUT_OKTA_MS;
     log(`[Okta] Waiting for identifier or password step (any frame), round ${step + 1}/${MAX_IDENTIFIER_STEPS}...`);
-    const next = await raceIdentifierOrPassword(page, 30000);
+    const next = await raceIdentifierOrPassword(page, stepTimeout);
 
     if (next.kind === "password") {
       log("[Okta] Password field visible.");
@@ -352,17 +364,17 @@ export async function loginWithGoogleWorkspaceViaOkta(
     await clickFirstSubmitInFrame(next.frame);
     log("[Okta] Submitted identifier; waiting for navigation / next step...");
     try {
-      await page.waitForNavigation({ waitUntil: "load", timeout: 25000 });
+      await page.waitForNavigation({ waitUntil: GOOGLE_PAGE_GOTO_WAIT, timeout: 20_000 });
     } catch {
       log("[Okta] No full navigation after identifier submit (SPA or slow redirect); continuing.");
     }
-    await page.waitForLoadState("load").catch(() => {});
-    await sleep(400);
+    await page.waitForLoadState(GOOGLE_PAGE_GOTO_WAIT).catch(() => {});
+    await sleep(200);
   }
 
   if (!pwdFrame || !pwdLoc) {
     log("[Okta] No password field yet after identifier rounds; waiting for password (any frame)...");
-    const found = await findVisibleInAnyFrame(page, PASSWORD_SEL, 30000);
+    const found = await findVisibleInAnyFrame(page, PASSWORD_SEL, PASSWORD_FIND_TIMEOUT_MS);
     pwdFrame = found.frame;
     pwdLoc = found.locator;
   }
@@ -374,13 +386,13 @@ export async function loginWithGoogleWorkspaceViaOkta(
   await debugStep(page, { action: "Okta: submitted password", target: "MFA passcode or redirect" });
 
   try {
-    await page.waitForNavigation({ waitUntil: "networkidle", timeout: 20000 });
+    await page.waitForNavigation({ waitUntil: GOOGLE_PAGE_GOTO_WAIT, timeout: 20_000 });
   } catch {
     log("[Okta] Navigation timeout after password, checking for 2FA...");
   }
 
   if (creds.mfaSecret) {
-    await sleep(500);
+    await sleep(300);
     await handleOktaTotpChallenge(page, creds.mfaSecret);
   }
 

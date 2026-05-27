@@ -125,9 +125,7 @@ model_weights/
 # Docker
 .docker/
 docker-volumes/
-
-
-hub/
+docker/certs/*.pem
 
 *.mp3
 

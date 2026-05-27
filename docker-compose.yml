@@ -60,6 +60,8 @@ services:
       # Example Mac: BOT_DEBUG_SCREENSHOT_HOST_PATH=/Users/you/dev/vexa-1/debug-bot-screenshots
       - BOT_DEBUG_SCREENSHOT_HOST_PATH=${BOT_DEBUG_SCREENSHOT_HOST_PATH:-}
       - BOT_DEBUG_SCREENSHOT_CONTAINER_PATH=${BOT_DEBUG_SCREENSHOT_CONTAINER_PATH:-/tmp/vexa-bot-debug}
+      # mkcert root CA for bot containers when using make up-tls (Okta / WSS)
+      - BOT_CA_CERT_HOST_PATH=${BOT_CA_CERT_HOST_PATH:-}
       # Forward to bot containers: structured debug blocks (URL / target / screenshot path). Set 0 to disable.
       - VEXA_BOT_DEBUG=${VEXA_BOT_DEBUG:-1}
       - TTS_SERVICE_URL=http://tts-service:8002
@@ -174,6 +176,7 @@ services:
         condition: service_started
     networks:
       - vexa_default
+      - vexa-network
     restart: unless-stopped
 
   transcription-collector:
@@ -346,3 +349,6 @@ volumes:
 networks:
   vexa_default:
     driver: bridge
+  vexa-network:
+    external: true
+    name: vexa-network
