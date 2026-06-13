@@ -67,3 +67,33 @@ CLAUDE_JSON_PATH=
 
 # Billing hooks (optional — for hosted service)
 # POST_MEETING_HOOKS=https://your-billing-webhook
+
+# Authenticated bots — Google Workspace via Okta SSO (optional, off by default)
+# When enabled, POST /bots with platform=okta_google_workspace is allowed and
+# meeting-api forwards these vars into ephemeral bot containers (never in BOT_CONFIG).
+# OKTA_BOTS_ENABLED=false
+# GOOGLE_WORKSPACE_USERNAME=
+# GOOGLE_WORKSPACE_PASSWORD=
+# GOOGLE_WORKSPACE_MFA_SECRET=
+
+# Bot dev iteration (optional): bind-mount compiled dist/ into ephemeral bot containers.
+# Requires an absolute host path (Docker Desktop cannot use ~). Leave unset in production.
+# 1. Set this to your core/dist path (example for this repo layout):
+# BOT_DEV_DIST_MOUNT=/Users/you/vexa/services/vexa-bot/core/dist:/app/vexa-bot/core/dist:ro
+# 2. Run: cd services/vexa-bot/core && npx tsc --watch
+# 3. Restart runtime-api after changing .env: docker compose ... up -d runtime-api
+# 4. Spawn bots normally — they load dist/ from the host mount (no image rebuild).
+
+# Keep exited bot containers for post-mortem logs (local debug only; default true in prod):
+# BOT_CONTAINER_AUTOREMOVE=false
+
+# Bot debug screenshots — bind a host directory into ephemeral bot containers.
+# mkdir debug-bot-screenshots in the repo root, then set an absolute path (Docker Desktop = your Mac path):
+# BOT_DEBUG_SCREENSHOT_HOST_PATH=/Users/you/vexa/debug-bot-screenshots
+# BOT_DEBUG_SCREENSHOT_CONTAINER_PATH=/tmp/vexa-bot-debug
+# Full bind string passed into bot profile mounts (set this for screenshots to land on the host):
+# BOT_DEBUG_SCREENSHOT_BIND=/Users/you/vexa/debug-bot-screenshots:/tmp/vexa-bot-debug:rw
+# Structured bot logs (URL / target / screenshot per step). Bind mount above auto-enables debug steps.
+# VEXA_BOT_DEBUG=1
+# Optional DOM dumps of visible buttons during Meet prejoin:
+# VEXA_BOT_DEBUG_DOM=1

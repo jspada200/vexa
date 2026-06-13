@@ -1,0 +1,136 @@
+---
+title: "Google Workspace (Okta SSO)"
+description: "Join Google Meet when your organization signs in through Okta"
+---
+
+Use platform **`okta_google_workspace`** when the bot must authenticate to Google through **Okta** (Google sign-in → Okta redirect → username/password and optional TOTP) before opening the Meet link. In-meeting behavior matches standard Google Meet bots (same admission, transcription, and recording paths as `google_meet`).
+
+For meetings that do **not** require SSO, keep using **`google_meet`**. See [Google Meet](./google-meet).
+
+<Note>
+  Do **not** put passwords or TOTP secrets in API request bodies or in `BOT_CONFIG` in production. Supply them only via environment variables as described below.
+</Note>
+
+## Enable the feature
+
+Okta bots are **off by default**. Set in your root `.env` (see `deploy/env-example`):
+
+```bash
+OKTA_BOTS_ENABLED=true
+GOOGLE_WORKSPACE_USERNAME=you@company.com
+GOOGLE_WORKSPACE_PASSWORD=your-password
+# Optional when Okta enforces TOTP:
+GOOGLE_WORKSPACE_MFA_SECRET=BASE32SECRET
+```
+
+Restart the stack after changing these values:
+
+```bash
+make all
+# or: make -C deploy/compose up
+```
+
+When `OKTA_BOTS_ENABLED=false`, `POST /bots` with `platform: okta_google_workspace` returns **403**.
+
+## Native meeting ID
+
+Same as [Google Meet](./google-meet):
+
+- URL: `https://meet.google.com/abc-defg-hij`
+- `native_meeting_id`: `abc-defg-hij`
+
+Workspace nickname links are supported the same way. Details: [Meeting links & IDs](../meeting-ids).
+
+## API example
+
+```bash
+curl -X POST "$API_BASE/bots" \
+  -H "Content-Type: application/json" \
+  -H "X-API-Key: $API_KEY" \
+  -d '{
+    "platform": "okta_google_workspace",
+    "native_meeting_id": "abc-defg-hij",
+    "recording_enabled": true,
+    "transcribe_enabled": true,
+    "transcription_tier": "realtime"
+  }'
+```
+
+Credentials are **not** sent in this JSON. **meeting-api** forwards `GOOGLE_WORKSPACE_*` from its environment into the ephemeral bot container; the bot merges them at startup (`services/vexa-bot/core/src/utils/googleWorkspaceCredentials.ts`).
+
+## Credentials
+
+| Variable | Required | Description |
+|----------|----------|-------------|
+| `GOOGLE_WORKSPACE_USERNAME` | Yes | Google / Okta username (often corporate email) |
+| `GOOGLE_WORKSPACE_PASSWORD` | Yes | Account password |
+| `GOOGLE_WORKSPACE_MFA_SECRET` | No | Base32 TOTP secret when Okta MFA is enabled |
+
+Optional `credentials` inside `BOT_CONFIG` is validated for local dev only — avoid outside trusted machines.
+
+## How secrets reach the bot
+
+```mermaid
+sequenceDiagram
+  participant Client
+  participant MeetingAPI as meeting-api
+  participant RuntimeAPI as runtime-api
+  participant Bot as vexa-bot
+
+  Client->>MeetingAPI: POST /bots platform=okta_google_workspace
+  MeetingAPI->>MeetingAPI: OKTA_BOTS_ENABLED gate
+  MeetingAPI->>RuntimeAPI: POST /containers env includes GOOGLE_WORKSPACE_*
+  RuntimeAPI->>Bot: Docker Env[]
+  Bot->>Bot: mergeGoogleWorkspaceCredentialsFromEnv()
+```
+
+Configure secrets on **meeting-api** (via `.env` / Compose). They are injected into each bot container at launch — never embedded in `BOT_CONFIG` JSON.
+
+Implementation: `services/meeting-api/meeting_api/meetings.py` (env forwarding), `services/runtime-api/runtime_api/backends/docker.py` (Docker `Env[]`).
+
+## Browser security
+
+The Okta bot launches Chromium in **strict TLS mode** (no `--ignore-certificate-errors`, no `--incognito`) so Google and Okta SAML pages load in a secure context. Transcription uses Node-side HTTP to `transcription-service` — the meeting page does not open a WebSocket to the transcription backend.
+
+## Local end-to-end test
+
+Use a **real** Workspace + Okta + Meet you are allowed to automate.
+
+1. Set `OKTA_BOTS_ENABLED=true` and `GOOGLE_WORKSPACE_*` in `.env`.
+2. Start the stack: **`make all`**. Rebuild the bot image after code changes: `make -C deploy/compose build-bot-image`.
+3. Run:
+
+   ```bash
+   make test-okta MEETING_ID=abc-defg-hij
+   ```
+
+   Or pass a full URL: `make test-okta MEET_URL=https://meet.google.com/abc-defg-hij`
+
+4. **In the meeting**: join as host, **admit the bot**, speak to confirm transcription.
+5. **Logs**: `docker logs -f <bot-container-id>` (printed by `make test-okta`).
+
+For local debugging, set `BOT_CONTAINER_AUTOREMOVE=false` in `.env` and restart `runtime-api` so exited bot containers are not removed immediately. Then `docker logs meeting-<id>-<hash>` still works after failure.
+
+Automated checks (no real SSO login): `make -C tests3 okta-meeting` — validates schema, toggle gate, and credential env forwarding.
+
+If SSO or MFA differs from default selectors, adjust `services/vexa-bot/core/src/platforms/shared/okta.ts`.
+
+## Troubleshooting
+
+| Symptom | Check |
+|---------|-------|
+| HTTP 403 on `POST /bots` | `OKTA_BOTS_ENABLED=true` in `.env` and meeting-api restarted |
+| Bot exits before Meet | `GOOGLE_WORKSPACE_*` set in `.env` and forwarded (see bot container `printenv`) |
+| Account chooser loop | Workspace email matches `GOOGLE_WORKSPACE_USERNAME`; see `accountChooser.ts` |
+| MFA timeout | Set `GOOGLE_WORKSPACE_MFA_SECRET` (Base32, not the 6-digit code) |
+| Lost logs after bot exit | Set `BOT_CONTAINER_AUTOREMOVE=false`, restart `runtime-api`, re-run test |
+
+Debug screenshots (persisted on the host):
+
+1. `mkdir debug-bot-screenshots` in the repo root.
+2. In `.env`, set an **absolute** host path and enable debug:
+   - `BOT_DEBUG_SCREENSHOT_HOST_PATH=/Users/you/vexa/debug-bot-screenshots`
+   - `VEXA_BOT_DEBUG=1` (auto-enabled when the bind mount is configured)
+3. Restart `runtime-api` so new bot containers get the bind mount.
+
+On join/login failure the bot logs **Step**, **Selector**, and **URL**, and writes a failure screenshot into the mounted directory.

@@ -96,6 +96,12 @@ def create_app() -> FastAPI:
         # Start event listener for exit detection
         async def on_exit(name: str, exit_code: int):
             await handle_container_exit(app.state.redis, name, exit_code)
+            if not config.BOT_CONTAINER_AUTOREMOVE:
+                logger.info(
+                    f"Keeping exited container {name} (BOT_CONTAINER_AUTOREMOVE=false); "
+                    f"inspect with: docker logs {name}"
+                )
+                return
             try:
                 await backend.remove(name)
             except Exception:

@@ -112,16 +112,20 @@ def load_profiles(path: str | None = None) -> dict[str, dict]:
 def get_profile(name: str) -> Optional[dict]:
     """Get a profile by name. Returns None if not found."""
     with _lock:
-        if not _profiles:
-            load_profiles()
+        profiles_loaded = bool(_profiles)
+    if not profiles_loaded:
+        load_profiles()
+    with _lock:
         return _profiles.get(name)
 
 
 def get_all_profiles() -> dict[str, dict]:
     """Get all loaded profiles."""
     with _lock:
-        if not _profiles:
-            load_profiles()
+        profiles_loaded = bool(_profiles)
+    if not profiles_loaded:
+        load_profiles()
+    with _lock:
         return dict(_profiles)
 
 

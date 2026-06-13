@@ -15,6 +15,16 @@
 // native, self-consistent UA flows through).
 export const userAgent = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36";
 
+// Relaxed TLS validation for local/dev and self-signed backends (opt-in, default off).
+// Omitted for okta_google_workspace — use stock Chrome with strict TLS instead.
+// NOTE: these flags are detectable by Google's bot-detection layer, so they are NOT in
+// baseBrowserArgs (see Pack F note below) and must be opted into explicitly.
+const sslCertificateRelaxationArgs = [
+  "--ignore-certificate-errors",
+  "--ignore-ssl-errors",
+  "--ignore-certificate-errors-spki-list",
+];
+
 // Base browser launch arguments (shared across all modes).
 //
 // Pack F (2026-06-06): Removed --ignore-certificate-errors, --ignore-ssl-errors,
@@ -52,10 +62,27 @@ const baseBrowserArgs = [
   "--in-process-gpu",
   "--use-fake-ui-for-media-stream",
   "--use-file-for-fake-video-capture=/dev/null",
+  // Omit --disable-web-security and --allow-running-insecure-content so auth / Meet
+  // behave closer to stock Chrome (Same-Origin Policy, mixed content blocking).
   "--disable-blink-features=AutomationControlled",
   "--disable-features=VizDisplayCompositor",
   "--disable-site-isolation-trials"
 ];
+
+export type GetBrowserArgsOptions = {
+  /**
+   * Default true. Set false for Google Workspace + Okta SAML flows: incognito partitions
+   * storage and can prevent Google from committing account choice across accounts.google.com ↔ Meet
+   * redirects within a single run (reported as account-chooser loops). Still a fresh context each
+   * process — no cross-run profile reuse.
+   */
+  incognito?: boolean;
+  /**
+   * Default true. Set false for okta_google_workspace: rely on strict TLS
+   * instead of --ignore-certificate-errors / --ignore-ssl-errors.
+   */
+  ignoreCertificateErrors?: boolean;
+};
 
 /**
  * Get browser launch arguments based on voice agent state.
@@ -74,6 +101,10 @@ const baseBrowserArgs = [
  * - PulseAudio: tts_sink and virtual_mic muted at startup (entrypoint.sh)
  * - Teams UI: mic muted after join (join.ts)
  * - TTS: unmutes pactl + UI mic before speaking, re-mutes after
+ *
+ * `opts` supports the okta_google_workspace flow: `incognito: false` (persist account
+ * choice across SSO redirects) and `ignoreCertificateErrors` (opt into relaxed TLS for
+ * local/self-signed backends; off by default and never used for Okta).
  */
 // CDP debug args — shared by EVERY browser launch (meeting + browser-session) so an
 // agent can attach over the gateway /b/{token}/cdp proxy to clear captcha/blocking
@@ -87,8 +118,18 @@ export const CDP_DEBUG_ARGS = [
   '--remote-allow-origins=*',
 ];
 
-export function getBrowserArgs(voiceAgentEnabled: boolean = false): string[] {
-  return [...baseBrowserArgs, ...CDP_DEBUG_ARGS];
+export function getBrowserArgs(
+  voiceAgentEnabled: boolean = false,
+  opts?: GetBrowserArgsOptions
+): string[] {
+  let args = [...baseBrowserArgs, ...CDP_DEBUG_ARGS];
+  if (opts?.incognito === false) {
+    args = args.filter((a) => a !== "--incognito");
+  }
+  if (opts?.ignoreCertificateErrors) {
+    args.push(...sslCertificateRelaxationArgs);
+  }
+  return args;
 }
 
 /**

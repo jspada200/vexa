@@ -1,5 +1,5 @@
 export type BotConfig = {
-  platform: "google_meet" | "zoom" | "teams",
+  platform: "google_meet" | "okta_google_workspace" | "zoom" | "teams",
   meetingUrl: string | null,
   botName: string,
   token: string,  // MeetingToken (HS256 JWT)
@@ -33,6 +33,15 @@ export type BotConfig = {
   // Voice agent / meeting interaction interface
   voiceAgentEnabled?: boolean;  // Enable TTS, chat, screen share capabilities
   defaultAvatarUrl?: string;   // Custom default avatar image URL for virtual camera
+
+  /** Used when platform is okta_google_workspace (Google sign-in via Okta). */
+  credentials?: {
+    googleUsername?: string;
+    googlePassword?: string;
+    /** Base32 TOTP secret for Okta MFA when required */
+    mfaSecret?: string;
+  };
+
   showAvatar?: boolean;        // If false, skip virtual camera / avatar entirely (default true)
 
   // Independent capability flags

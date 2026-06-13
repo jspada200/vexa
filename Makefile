@@ -1,4 +1,4 @@
-.PHONY: all lite build up down lite-down docs docs-dev smoke test what-changed full \
+.PHONY: all lite build up down lite-down docs docs-dev smoke test test-okta what-changed full \
        collect score bot-debug \
        vm-compose vm-lite vm-destroy vm-ssh \
        deploy validate provision teardown promote publish-packages helm-upgrade-safe \
@@ -48,6 +48,9 @@ test:                              ## resolve changed files → run affected tes
 		echo "No test targets affected. Running smoke."; \
 		$(MAKE) --no-print-directory -C tests3 smoke; \
 	fi
+
+test-okta:                         ## spawn an Okta-authenticated bot (requires OKTA_BOTS_ENABLED + credentials in .env)
+	@$(MAKE) --no-print-directory -C deploy/compose test-okta
 
 what-changed:                      ## show which tests would run (dry-run)
 	@$(MAKE) --no-print-directory -C tests3 what-changed

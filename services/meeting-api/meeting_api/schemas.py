@@ -207,6 +207,7 @@ class Platform(str, Enum):
     The value is the external API name, while the bot_name is what's used internally by the bot.
     """
     GOOGLE_MEET = "google_meet"
+    OKTA_GOOGLE_WORKSPACE = "okta_google_workspace"
     ZOOM = "zoom"
     TEAMS = "teams"
     BROWSER_SESSION = "browser_session"
@@ -219,6 +220,7 @@ class Platform(str, Enum):
         """
         mapping = {
             Platform.GOOGLE_MEET: "google_meet",
+            Platform.OKTA_GOOGLE_WORKSPACE: "okta_google_workspace",
             Platform.ZOOM: "zoom",
             Platform.TEAMS: "teams"
         }
@@ -251,6 +253,7 @@ class Platform(str, Enum):
         """
         reverse_mapping = {
             "google_meet": Platform.GOOGLE_MEET.value,
+            "okta_google_workspace": Platform.OKTA_GOOGLE_WORKSPACE.value,
             "zoom": Platform.ZOOM.value,
             "teams": Platform.TEAMS.value
         }
@@ -276,7 +279,7 @@ class Platform(str, Enum):
         """
         try:
             platform = Platform(platform_str)
-            if platform == Platform.GOOGLE_MEET:
+            if platform in (Platform.GOOGLE_MEET, Platform.OKTA_GOOGLE_WORKSPACE):
                 # Accept standard abc-defg-hij format and custom Workspace nicknames
                 if re.fullmatch(r"^[a-z]{3}-[a-z]{4}-[a-z]{3}$", native_id) or \
                    re.fullmatch(r"^[a-z0-9][a-z0-9-]{3,38}[a-z0-9]$", native_id):
@@ -663,7 +666,7 @@ class MeetingCreate(BaseModel):
                 raise ValueError("Passcode is required for Teams meetings. Without it, bots cannot join (lobby rejects anonymous guests).")
             if not re.match(r'^[A-Za-z0-9]{4,20}$', v):
                 raise ValueError("Teams passcode must be 4-20 alphanumeric characters")
-        elif platform == Platform.GOOGLE_MEET and v is not None and v != "":
+        elif platform in (Platform.GOOGLE_MEET, Platform.OKTA_GOOGLE_WORKSPACE) and v is not None and v != "":
             raise ValueError("Passcode is not supported for Google Meet meetings")
         return v
 
@@ -722,7 +725,7 @@ class MeetingCreate(BaseModel):
         platform = Platform(platform)
         native_id = v.strip()
         
-        if platform == Platform.GOOGLE_MEET:
+        if platform in (Platform.GOOGLE_MEET, Platform.OKTA_GOOGLE_WORKSPACE):
             # Google Meet format: standard abc-defg-hij OR custom Workspace nickname (5-40 alphanumeric/hyphen)
             if not re.fullmatch(r"^[a-z]{3}-[a-z]{4}-[a-z]{3}$", native_id) and \
                not re.fullmatch(r"^[a-z0-9][a-z0-9-]{3,38}[a-z0-9]$", native_id):

@@ -25,6 +25,7 @@ from pydantic import BaseModel, Field
 
 from runtime_api import state
 from runtime_api.backends import Backend, ContainerSpec
+from runtime_api.bot_debug import apply_bot_debug_config
 from runtime_api.lifecycle import _fire_exit_callback
 from runtime_api.profiles import get_profile, get_all_profiles
 
@@ -226,6 +227,9 @@ async def create_container(req: CreateContainerRequest, request: Request):
     user_mounts = req.config.get("mounts", [])
     if user_mounts:
         mounts.extend(user_mounts)
+    mounts = [m for m in mounts if isinstance(m, str) and m.strip() and not m.startswith("${")]
+
+    apply_bot_debug_config(req.profile, env, mounts)
 
     # Build ports from profile
     ports = dict(profile_def.get("ports", {}))

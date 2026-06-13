@@ -4,12 +4,14 @@ import { logJSON, setLogContext } from "./utils/log";
 import { callStatusChangeCallback, mapExitReasonToStatus } from "./services/unified-callback";
 import { chromium } from "playwright-extra";
 import { handleGoogleMeet, leaveGoogleMeet } from "./platforms/googlemeet";
+import { handleOktaGoogleWorkspace } from "./platforms/oktagoogleworkspace";
 import { handleMicrosoftTeams, leaveMicrosoftTeams } from "./platforms/msteams";
 import { handleZoom, leaveZoom, leaveZoomWeb } from "./platforms/zoom";
 import { reconfigureZoomWebRecording } from "./platforms/zoom/web/recording";
 import { getZoomSpeakerEvents } from "./platforms/zoom/strategies/recording";
 import { browserArgs, getBrowserArgs, getAuthenticatedBrowserArgs, userAgent } from "./constans";
 import { BotConfig } from "./types";
+import { mergeGoogleWorkspaceCredentialsFromEnv } from "./utils/googleWorkspaceCredentials";
 import { RecordingService } from "./services/recording";
 import { VideoRecordingService } from "./services/video-recording";
 import { TTSPlaybackService } from "./services/tts-playback";
@@ -40,7 +42,7 @@ let currentTask: string | null | undefined = 'transcribe'; // Default task
 let currentRedisUrl: string | null = null;
 let currentConnectionId: string | null = null;
 let meetingApiCallbackUrl: string | null = null; // ADDED: To store callback URL
-let currentPlatform: "google_meet" | "zoom" | "teams" | undefined;
+let currentPlatform: "google_meet" | "okta_google_workspace" | "zoom" | "teams" | undefined;
 let page: Page | null = null; // Initialize page, will be set in runBot
 
 // --- ADDED: Flag to prevent multiple shutdowns ---
@@ -682,7 +684,7 @@ async function performGracefulLeave(
   } else if (page && !page.isClosed()) { // Browser-based platforms (Google Meet, Teams)
     try {
       log("[Graceful Leave] Attempting platform-specific leave...");
-      if (currentPlatform === "google_meet") {
+      if (currentPlatform === "google_meet" || currentPlatform === "okta_google_workspace") {
          platformLeaveSuccess = await leaveGoogleMeet(page, currentBotConfig ?? undefined);
       } else if (currentPlatform === "teams") {
          platformLeaveSuccess = await leaveMicrosoftTeams(page, currentBotConfig ?? undefined);
@@ -2187,6 +2189,8 @@ function startCdpRelay(listenPort = 9223, targetPort = 9222): void {
 
 export async function runBot(botConfig: BotConfig): Promise<void> {// Store botConfig globally for command validation
   (globalThis as any).botConfig = botConfig;
+  mergeGoogleWorkspaceCredentialsFromEnv(botConfig);
+
   // Start the CDP relay early. It accepts connections lazily and dials 9222 per
   // incoming connection, so it is safe to start before Chrome is up — by the time the
   // gateway attaches, Chrome's DevTools endpoint is listening. Idempotent + harmless if
@@ -2448,12 +2452,20 @@ export async function runBot(botConfig: BotConfig): Promise<void> {// Store botC
     stealthPlugin.enabledEvasions.delete("user-agent-override");
     chromium.use(stealthPlugin);
 
+    const isOktaGoogleWorkspace = botConfig.platform === "okta_google_workspace";
+    const incognitoForPlatform = !isOktaGoogleWorkspace;
+    if (isOktaGoogleWorkspace) {
+      log("[Bot] Launching without --incognito for okta_google_workspace (fresh context; improves Google SSO session binding).");
+      log("[Bot] Launching without certificate-ignore flags for okta_google_workspace (strict TLS).");
+    }
     browserInstance = await chromium.launch({
       headless: false,
-      args: getBrowserArgs(!!botConfig.voiceAgentEnabled),
+      args: getBrowserArgs(!!botConfig.voiceAgentEnabled, {
+        incognito: incognitoForPlatform,
+        ignoreCertificateErrors: !isOktaGoogleWorkspace,
+      }),
     });
 
-    // Create a new page with permissions and viewport for non-Teams
     const context = await browserInstance.newContext({
       permissions: ["camera", "microphone"],
       userAgent: userAgent,
@@ -2619,6 +2631,8 @@ export async function runBot(botConfig: BotConfig): Promise<void> {// Store botC
   try {
     if (botConfig.platform === "google_meet") {
       await handleGoogleMeet(botConfig, page, performGracefulLeave);
+    } else if (botConfig.platform === "okta_google_workspace") {
+      await handleOktaGoogleWorkspace(botConfig, page, performGracefulLeave);
     } else if (botConfig.platform === "zoom") {
       await handleZoom(botConfig, page, performGracefulLeave);
     } else if (botConfig.platform === "teams") {

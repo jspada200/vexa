@@ -98,7 +98,7 @@ class RequestMeetingBot(BaseModel):
     )
     language: Optional[str] = Field(None, description="Optional language code for transcription (e.g., 'en', 'es'). If not specified, auto-detected")
     bot_name: Optional[str] = Field(None, description="Optional custom name for the bot in the meeting")
-    platform: str = Field("google_meet", description="The meeting platform (e.g., 'google_meet', 'teams', 'zoom'). Default is 'google_meet'.")
+    platform: str = Field("google_meet", description="The meeting platform (e.g., 'google_meet', 'okta_google_workspace', 'teams', 'zoom'). Default is 'google_meet'.")
     passcode: Optional[str] = Field(
         None,
         description=(
@@ -153,7 +153,7 @@ class RecordingConfigUpdate(BaseModel):
     )
 
 class MeetingBundleRequest(BaseModel):
-    meeting_platform: str = Field(..., description="Meeting platform: google_meet, teams, zoom.")
+    meeting_platform: str = Field(..., description="Meeting platform: google_meet, okta_google_workspace, teams, zoom.")
     meeting_id: str = Field(..., description="Native meeting ID (same value used when requesting the bot).")
     include_segments: bool = Field(
         False,
@@ -391,7 +391,7 @@ async def request_meeting_bot(
         native_meeting_id: The meeting identifier (see field description for platform-specific formats)
         language: Optional language code for transcription (e.g., 'en', 'es'). If not specified, auto-detected
         bot_name: Optional custom name for the bot in the meeting
-        meeting_platform: The meeting platform (e.g., 'google_meet', 'teams', 'zoom'). Default is 'google_meet'.
+        meeting_platform: The meeting platform (e.g., 'google_meet', 'okta_google_workspace', 'teams', 'zoom'). Default is 'google_meet'.
         passcode: Passcode for Teams (and optionally Zoom). For Teams, extracted from `?p=...` in the meeting URL.
     
     Returns:
@@ -441,7 +441,7 @@ async def get_meeting_transcript(
     
     Args:
         meeting_id: The unique identifier for the meeting
-        meeting_platform: The meeting platform (e.g., 'google_meet', 'zoom'). Default is 'google_meet'.
+        meeting_platform: The meeting platform (e.g., 'google_meet', 'okta_google_workspace', 'zoom'). Default is 'google_meet'.
     
     Returns:
         JSON with the meeting transcript data including segments with speaker, timestamp, and text
@@ -666,7 +666,7 @@ async def update_bot_config(
     Args:
         meeting_id: The identifier of the meeting with the active bot
         language: New language code for transcription (e.g., 'en', 'es')
-        meeting_platform: The meeting platform (e.g., 'google_meet', 'zoom'). Default is 'google_meet'.
+        meeting_platform: The meeting platform (e.g., 'google_meet', 'okta_google_workspace', 'zoom'). Default is 'google_meet'.
     
     Returns:
         JSON indicating whether the update request was accepted
@@ -686,7 +686,7 @@ async def stop_bot(
     
     Args:
         meeting_id: The identifier of the meeting
-        meeting_platform: The meeting platform (e.g., 'google_meet', 'zoom'). Default is 'google_meet'.
+        meeting_platform: The meeting platform (e.g., 'google_meet', 'okta_google_workspace', 'zoom'). Default is 'google_meet'.
     
     Returns:
         JSON confirming the bot removal
@@ -744,7 +744,7 @@ async def update_meeting_data(
         participants: Optional list of participant names
         languages: Optional list of language codes detected/used in the meeting
         notes: Optional meeting notes or description
-        meeting_platform: The meeting platform (e.g., 'google_meet', 'zoom'). Default is 'google_meet'.
+        meeting_platform: The meeting platform (e.g., 'google_meet', 'okta_google_workspace', 'zoom'). Default is 'google_meet'.
     
     Returns:
         JSON with the updated meeting record
@@ -768,7 +768,7 @@ async def delete_meeting(
     
     Args:
         meeting_id: The unique identifier of the meeting
-        meeting_platform: The meeting platform (e.g., 'google_meet', 'zoom'). Default is 'google_meet'.
+        meeting_platform: The meeting platform (e.g., 'google_meet', 'okta_google_workspace', 'zoom'). Default is 'google_meet'.
     
     Returns:
         JSON with confirmation message
@@ -801,7 +801,7 @@ _PROMPTS: Dict[str, mcp_types.Prompt] = {
             ),
             mcp_types.PromptArgument(
                 name="meeting_platform",
-                description="google_meet | teams | zoom (optional if meeting_url is provided).",
+                description="google_meet | okta_google_workspace | teams | zoom (optional if meeting_url is provided).",
                 required=False,
             ),
             mcp_types.PromptArgument(
@@ -821,7 +821,7 @@ _PROMPTS: Dict[str, mcp_types.Prompt] = {
         title="Vexa: During Meeting",
         description="Check bot status and retrieve current transcript snapshot.",
         arguments=[
-            mcp_types.PromptArgument(name="meeting_platform", description="google_meet | teams | zoom", required=True),
+            mcp_types.PromptArgument(name="meeting_platform", description="google_meet | okta_google_workspace | teams | zoom", required=True),
             mcp_types.PromptArgument(name="meeting_id", description="Native meeting ID", required=True),
         ],
     ),
@@ -830,7 +830,7 @@ _PROMPTS: Dict[str, mcp_types.Prompt] = {
         title="Vexa: Post Meeting",
         description="Fetch bundle (notes, recordings, share link) and produce follow-ups.",
         arguments=[
-            mcp_types.PromptArgument(name="meeting_platform", description="google_meet | teams | zoom", required=True),
+            mcp_types.PromptArgument(name="meeting_platform", description="google_meet | okta_google_workspace | teams | zoom", required=True),
             mcp_types.PromptArgument(name="meeting_id", description="Native meeting ID", required=True),
         ],
     ),

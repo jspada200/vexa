@@ -1,4 +1,4 @@
-.PHONY: all all-build env build build-bot-image build-transcript-rendering up down ps logs test test-transcription init-db restore-db check_docker preflight publish promote-staging promote-latest help-tags setup-api-key
+.PHONY: all all-build env build build-bot-image build-transcript-rendering compile-bot up down ps logs test test-transcription test-okta init-db restore-db check_docker preflight publish promote-staging promote-latest help-tags setup-api-key
 
 # --- Paths ---
 ROOT := $(shell git rev-parse --show-toplevel)
@@ -347,7 +347,7 @@ test-transcription:
 		-F "model=large-v3-turbo" \
 		-w "\n%{http_code}" 2>&1); \
 	HTTP=$$(echo "$$RESP" | tail -1); \
-	BODY=$$(echo "$$RESP" | head -n -1); \
+	BODY=$$(echo "$$RESP" | sed '$$d'); \
 	if [ "$$HTTP" = "200" ]; then \
 		TEXT=$$(echo "$$BODY" | python3 -c "import sys,json; print(json.load(sys.stdin).get('text','')[:80])" 2>/dev/null); \
 		if [ -n "$$TEXT" ]; then \
@@ -362,6 +362,62 @@ test-transcription:
 	else \
 		echo "  ✗ Transcription failed (HTTP $$HTTP)"; \
 		echo "    $$BODY" | head -3; \
+		exit 1; \
+	fi
+
+# Compile vexa-bot TypeScript to dist/ (used by BOT_DEV_DIST_MOUNT hot reload).
+compile-bot:
+	@echo "→ compiling vexa-bot core (dist/) ..."
+	@cd $(ROOT)/services/vexa-bot/core && npm run build
+
+# --- Okta Google Workspace end-to-end test ---
+# Requires OKTA_BOTS_ENABLED=true and GOOGLE_WORKSPACE_* in .env.
+# Real SSO + Meet admission — human must admit the bot.
+test-okta: compile-bot
+	@OKTA=$$(grep -E '^OKTA_BOTS_ENABLED=' $(ENV_FILE) 2>/dev/null | cut -d= -f2 | tr '[:upper:]' '[:lower:]'); \
+	if [ "$$OKTA" != "true" ]; then \
+		echo "  ✗ Okta: set OKTA_BOTS_ENABLED=true in .env"; \
+		exit 1; \
+	fi; \
+	USER=$$(grep -E '^GOOGLE_WORKSPACE_USERNAME=' $(ENV_FILE) 2>/dev/null | cut -d= -f2-); \
+	PASS=$$(grep -E '^GOOGLE_WORKSPACE_PASSWORD=' $(ENV_FILE) 2>/dev/null | cut -d= -f2-); \
+	if [ -z "$$USER" ] || [ -z "$$PASS" ]; then \
+		echo "  ✗ Okta: GOOGLE_WORKSPACE_USERNAME and GOOGLE_WORKSPACE_PASSWORD required in .env"; \
+		exit 1; \
+	fi; \
+	MEET_ID="$${MEETING_ID:-$${MEET_URL##*/}}"; \
+	MEET_ID="$${MEET_ID%%\?*}"; \
+	if [ -z "$$MEET_ID" ]; then \
+		read -r -p "Google Meet code (abc-defg-hij): " MEET_ID; \
+	fi; \
+	[ -n "$$MEET_ID" ] || { echo "  ✗ Okta: MEETING_ID or MEET_URL required"; exit 1; }; \
+	GW=$$(grep -E '^API_GATEWAY_HOST_PORT=' $(ENV_FILE) 2>/dev/null | cut -d= -f2); GW=$${GW:-8056}; \
+	ADM=$$(grep -E '^ADMIN_API_PORT=' $(ENV_FILE) 2>/dev/null | cut -d= -f2); ADM=$${ADM:-8057}; \
+	ADMTOK=$$(grep -E '^ADMIN_TOKEN=' $(ENV_FILE) 2>/dev/null | cut -d= -f2); \
+	TF="/tmp/.vexa_okta_test_token"; \
+	TOK=""; \
+	if [ -f "$$TF" ]; then TOK=$$(cat "$$TF"); fi; \
+	if [ -z "$$TOK" ]; then \
+		UID2=$$(curl -s -X POST "http://localhost:$$ADM/admin/users" -H 'Content-Type: application/json' \
+			-H "X-Admin-API-Key: $$ADMTOK" -d '{"email":"oktatest@vexa.ai","name":"oktatest"}' \
+			| python3 -c 'import json,sys;print(json.load(sys.stdin).get("id",""))' 2>/dev/null || true); \
+		TOK=$$(curl -s -X POST "http://localhost:$$ADM/admin/users/$$UID2/tokens" -H "X-Admin-API-Key: $$ADMTOK" \
+			| python3 -c 'import json,sys;print(json.load(sys.stdin).get("token",""))' 2>/dev/null || true); \
+		[ -n "$$TOK" ] && printf '%s' "$$TOK" > "$$TF"; \
+	fi; \
+	[ -n "$$TOK" ] || { echo "  ✗ Okta: could not obtain API token"; exit 1; }; \
+	echo "→ spawning okta_google_workspace bot for Meet $$MEET_ID ..."; \
+	RESP=$$(curl -s -w '\n%{http_code}' -X POST "http://localhost:$$GW/bots" \
+		-H 'Content-Type: application/json' -H "X-API-Key: $$TOK" \
+		-d "{\"platform\":\"okta_google_workspace\",\"native_meeting_id\":\"$$MEET_ID\",\"bot_name\":\"OktaTest\",\"automatic_leave\":{\"no_one_joined_timeout\":600000}}"); \
+	HTTP=$$(echo "$$RESP" | tail -1); \
+	BODY=$$(echo "$$RESP" | sed '$$d'); \
+	if [ "$$HTTP" = "201" ]; then \
+		CID=$$(echo "$$BODY" | python3 -c 'import json,sys;print(json.load(sys.stdin).get("bot_container_id",""))' 2>/dev/null); \
+		echo "  ✓ Okta bot started (container: $$CID)"; \
+		echo "→ Admit the bot in Meet, then tail logs: docker logs -f $$CID"; \
+	else \
+		echo "  ✗ Okta bot request failed (HTTP $$HTTP): $$BODY"; \
 		exit 1; \
 	fi
 

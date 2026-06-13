@@ -2,6 +2,15 @@ import { runBot } from "."
 import { z } from 'zod';
 import { BotConfig, BrowserSessionConfig } from "./types";
 
+// Optional credentials for okta_google_workspace dev flows (prod uses env vars).
+const credentialsSchema = z
+  .object({
+    googleUsername: z.string().optional(),
+    googlePassword: z.string().optional(),
+    mfaSecret: z.string().optional()
+  })
+  .optional();
+
 // Browser session mode schema — only needs Redis + S3/workspace config
 const BrowserSessionConfigSchema = z.object({
   mode: z.literal("browser_session"),
@@ -23,7 +32,7 @@ const BrowserSessionConfigSchema = z.object({
 // Meeting mode schema — requires platform, meetingUrl, botName
 export const BotConfigSchema = z.object({
   mode: z.enum(["meeting", "browser_session"]).default("meeting"),
-  platform: z.enum(["google_meet", "zoom", "teams"]),
+  platform: z.enum(["google_meet", "okta_google_workspace", "zoom", "teams"]),
   meetingUrl: z.string().url().nullable(),
   botName: z.string(),
   token: z.string().optional(),
@@ -63,6 +72,7 @@ export const BotConfigSchema = z.object({
   workspaceGitRepo: z.string().optional(),
   workspaceGitToken: z.string().optional(),
   workspaceGitBranch: z.string().optional(),
+  credentials: credentialsSchema
 });
 
 

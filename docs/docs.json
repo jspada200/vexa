@@ -61,6 +61,7 @@
             "group": "Platforms",
             "pages": [
               "platforms/google-meet",
+              "platforms/google-workspace-okta",
               "platforms/microsoft-teams",
               "platforms/zoom",
               "zoom-app-setup"

@@ -117,6 +117,13 @@ tests:
     features: [authenticated-meetings]
     awaiting_retrofit: true
 
+  okta-meeting:
+    tier: cheap
+    runs_in: [compose]
+    script: tests/okta-meeting.sh
+    features: [okta-google-workspace, authenticated-meetings]
+    awaiting_retrofit: true
+
   browser-session:
     tier: cheap
     runs_in: [compose, helm]

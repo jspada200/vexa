@@ -66,6 +66,7 @@ DIST_DIR="$ROOT_DIR/dist"                    # core/dist (built output)
 RUN_DIR="$DEBUG_DIR/screenshots/run-$(date +%Y%m%d-%H%M%S)"
 mkdir -p "$RUN_DIR"
 SCREENSHOTS_DIR="$RUN_DIR"
+DEBUG_SHOT_CONTAINER="${VEXA_BOT_DEBUG_DIR:-/tmp/vexa-bot-debug}"
 
 echo "🔥 Starting $PLATFORM Hot-Reload Debug"
 echo "📸 Screenshots: $SCREENSHOTS_DIR"
@@ -90,8 +91,10 @@ fi
 echo "🤖 Running $PLATFORM bot container with bind mounts (hot-reload)..."
 docker run --rm --name "$CONTAINER_NAME" \
   --network "$DOCKER_NETWORK" \
-  -v "$SCREENSHOTS_DIR:/app/storage/screenshots" \
-  -v "$DIST_DIR:/app/dist" \
+  -v "$SCREENSHOTS_DIR:$DEBUG_SHOT_CONTAINER" \
+  -v "$DIST_DIR:/app/vexa-bot/core/dist" \
+  -e VEXA_BOT_DEBUG=1 \
+  -e VEXA_BOT_DEBUG_DIR="$DEBUG_SHOT_CONTAINER" \
   -e BOT_CONFIG='{
     "platform":"'"$PLATFORM_CONFIG"'",
     "meetingUrl":"'"$MEETING_URL"'",

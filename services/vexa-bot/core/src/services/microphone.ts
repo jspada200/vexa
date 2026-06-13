@@ -1,5 +1,6 @@
 import { Page } from 'playwright-core';
 import { log } from '../utils';
+import { isGoogleMeetPlatform } from '../platforms/shared/googleMeetPlatform';
 
 /**
  * MicrophoneService
@@ -30,7 +31,7 @@ export class MicrophoneService {
 
     try {
       let success = false;
-      if (this.platform === 'google_meet') {
+      if (isGoogleMeetPlatform(this.platform)) {
         success = await this.toggleGoogleMeetMic(true);
       } else if (this.platform === 'teams') {
         success = await this.toggleTeamsMic(true);
@@ -62,7 +63,7 @@ export class MicrophoneService {
 
     try {
       let success = false;
-      if (this.platform === 'google_meet') {
+      if (isGoogleMeetPlatform(this.platform)) {
         success = await this.toggleGoogleMeetMic(false);
       } else if (this.platform === 'teams') {
         success = await this.toggleTeamsMic(false);

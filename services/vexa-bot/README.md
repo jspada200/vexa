@@ -189,6 +189,7 @@ Authenticated bots additionally set `authenticated: true` + S3 credentials in BO
 | Platform | Browser | Audio Capture | Speaker Identity |
 |----------|---------|--------------|-----------------|
 | Google Meet | Chrome + Stealth | N per-element `<audio>`/`<video>` streams (one per participant) | DOM speaking-indicator correlation + voting/locking (`speaker-identity.ts`): 3 votes at 70% ratio locks permanently |
+| Google Workspace (Okta) | Chrome + Stealth (strict TLS, no incognito) | Same as Google Meet | Same as Google Meet — see [Google Workspace (Okta SSO)](../../docs/platforms/google-workspace-okta.mdx) |
 | Microsoft Teams | MS Edge (fallback: Chrome) | 1 mixed RTCPeerConnection stream, routed by live caption speaker boundaries | Caption author `[data-tid="author"]` — name known at routing time, no voting needed |
 | Zoom (self-hosted) | None (native SDK) | SDK raw audio callback or PulseAudio fallback | SDK participant metadata. Requires own Marketplace app. |
 

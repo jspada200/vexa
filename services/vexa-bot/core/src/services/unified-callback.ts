@@ -294,6 +294,7 @@ export function mapExitReasonToStatus(
         return { status: "failed", failureStage: trackedStage, completionReason: "join_failure" };
       case "teams_error":
       case "google_meet_error":
+      case "okta_google_workspace_error":
       case "zoom_error":
       case "post_join_setup_error":
         // These can fire at any post-requested stage; trust the tracker.

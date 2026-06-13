@@ -871,6 +871,17 @@ async def request_bot(
     # --- Standard meeting bot ---
     native_meeting_id = req.native_meeting_id
 
+    if req.platform.value == "okta_google_workspace":
+        okta_enabled = os.getenv("OKTA_BOTS_ENABLED", "false").lower() == "true"
+        if not okta_enabled:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=(
+                    "okta_google_workspace bots are disabled. "
+                    "Set OKTA_BOTS_ENABLED=true and configure GOOGLE_WORKSPACE_* in .env."
+                ),
+            )
+
     # v0.10.5 (2026-04-27) — Path 3: (platform + meeting_url) without
     # parser-extractable native_meeting_id is valid. Synthesize a
     # placeholder native_meeting_id from the URL hash so internal
@@ -1158,6 +1169,17 @@ async def request_bot(
             if zoom_cid and zoom_csec:
                 env_vars["ZOOM_CLIENT_ID"] = zoom_cid
                 env_vars["ZOOM_CLIENT_SECRET"] = zoom_csec
+
+    # Google Workspace + Okta SSO credentials (never in BOT_CONFIG JSON).
+    if req.platform.value == "okta_google_workspace":
+        for key in (
+            "GOOGLE_WORKSPACE_USERNAME",
+            "GOOGLE_WORKSPACE_PASSWORD",
+            "GOOGLE_WORKSPACE_MFA_SECRET",
+        ):
+            val = os.getenv(key, "").strip()
+            if val:
+                env_vars[key] = val
 
     # v0.10.5 Pack X — synthetic dry-run mode.
     # When req.dry_run=True, skip the runtime-api bot launch + scheduler

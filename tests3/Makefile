@@ -2,7 +2,7 @@
        dashboard-auth dashboard-proxy dashboard \
        containers browser-session browser-login browser \
        meeting-tts meeting bot admit transcribe finalize post-meeting meeting-chain \
-       webhooks auth-meeting bot-stop-timing transcription-replay tts-reliability \
+       webhooks auth-meeting okta-meeting bot-stop-timing transcription-replay tts-reliability \
        collect score \
        validate-lite validate-compose validate-helm validate-all \
        report report-gate \
@@ -143,6 +143,9 @@ webhooks: $(SMOKE_STAMP)          ## envelope, HMAC, no secret leak (10s)
 
 auth-meeting: $(SMOKE_STAMP)      ## authenticated join: S3 config, cookies, join type (60s)
 	@$(T3)/tests/auth-meeting.sh
+
+okta-meeting: $(SMOKE_STAMP)       ## Okta platform: schema, toggle gate, credential env forwarding
+	@$(T3)/tests/okta-meeting.sh
 
 # ═══ Matrix validation (reads test-registry.yaml) ══════════════
 # validate-<mode> runs every cheap-tier test registered for that mode,

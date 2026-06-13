@@ -12,7 +12,7 @@ export const googleInitialAdmissionIndicators: string[] = [
 ];
 
 export const googleWaitingRoomIndicators: string[] = [
-  // Modern waiting room text patterns (2024 Google Meet UI)
+  // Host-waiting-room copy shown after clicking Join / Ask to join
   'text="Asking to be let in..."',
   'text*="Asking to be let in"',
   'text="You\'ll join the call when someone lets you in"',
@@ -26,6 +26,8 @@ export const googleWaitingRoomIndicators: string[] = [
   '[aria-label*="waiting room"]',
   '[aria-label*="Asking to be let in"]',
   '[aria-label*="waiting for admission"]',
+  // NEVER add generic selectors like [role="progressbar"], [aria-label*="loading"], .loading-spinner
+  // — Google Meet uses those throughout the in-meeting UI, causing false-positive "still in waiting room".
 ];
 
 export const googleRejectionIndicators: string[] = [
@@ -267,6 +269,14 @@ export const googleJoinButtonSelectors: string[] = [
   // div[jscontroller] button[jsname] with a span; without this filter it matched
   // FIRST and the humanized click landed on the menu, never "Ask to join".
   'div[jscontroller] button[jsname]:not([aria-label]):has(span)',
+  // Prefix / exact aria fallbacks — avoid :has-text (substring) wrong hits.
+  // Prejoin primary is often aria-label "Join now without camera" (still starts with Join now).
+  'button[aria-label^="Ask to join"]',
+  'button[aria-label^="Join meeting"]',
+  'button[aria-label^="Join now"]',
+  '[role="button"][aria-label^="Ask to join"]',
+  '[role="button"][aria-label^="Join meeting"]',
+  '[role="button"][aria-label^="Join now"]',
   // English fallbacks (kept for resilience on English UIs).
   '//button[.//span[text()="Ask to join"]]',
   'button:has-text("Ask to join")',

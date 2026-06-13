@@ -33,6 +33,13 @@ profiles:
       shm_size: 2147483648     # 2GB shared memory for browser
     idle_timeout: 0          # managed by meeting-api (scheduler + bot-side timers)
     auto_remove: false
+    # Optional dev bind-mount: set BOT_DEV_DIST_MOUNT in .env to host-path:container-path
+    # e.g. /abs/path/vexa/services/vexa-bot/core/dist:/app/vexa-bot/core/dist:ro
+    # Then run `npx tsc --watch` in core/ — no docker build per code change.
+    # Optional debug screenshots: set BOT_DEBUG_SCREENSHOT_BIND=host:container:rw in .env.
+    mounts:
+      - "${BOT_DEV_DIST_MOUNT:-}"
+      - "${BOT_DEBUG_SCREENSHOT_BIND:-}"
     env:
       DISPLAY: "${DISPLAY:-:99}"
       NODE_ENV: "production"
@@ -41,6 +48,9 @@ profiles:
       TRANSCRIPTION_SERVICE_TOKEN: "${TRANSCRIPTION_SERVICE_TOKEN}"
       TTS_SERVICE_URL: "${TTS_SERVICE_URL}"
       INTERNAL_API_SECRET: "${INTERNAL_API_SECRET}"
+      VEXA_BOT_DEBUG: "${VEXA_BOT_DEBUG:-}"
+      VEXA_BOT_DEBUG_DIR: "${BOT_DEBUG_SCREENSHOT_CONTAINER_PATH:-/tmp/vexa-bot-debug}"
+      VEXA_BOT_DEBUG_DOM: "${VEXA_BOT_DEBUG_DOM:-}"
     ports:
       "9222/tcp": {}         # CDP debug port
 
